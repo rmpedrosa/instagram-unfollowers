@@ -8,6 +8,15 @@ export interface UserNode {
     readonly followed_by_viewer: boolean;
     readonly follows_viewer: boolean;
     readonly requested_by_viewer: boolean;
+    // Position in the viewer's following list as fetched (0 = followed most recently).
+    // Missing on caches written by older versions.
+    readonly follow_rank?: number;
+    // In the viewer's Close Friends list. Missing when that list could not be loaded
+    // or on caches written by older versions.
+    readonly is_bestie?: boolean;
+    // The viewer hides their own stories from this account ("Hide story from").
+    // Missing when that list could not be loaded or on older caches.
+    readonly is_story_hidden?: boolean;
     // Optional: populated only for the local preview/demo data. The private
     // REST endpoints used for real scans (see utils/utils.ts) don't return
     // story-reel data, and nothing in the app reads this field, so it's kept

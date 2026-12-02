@@ -1,6 +1,6 @@
 import { UserNode } from "../model/user";
 import { Timings } from "../model/timings";
-import { WHITELISTED_RESULTS_STORAGE_KEY, TIMINGS_STORAGE_KEY, LAST_SCAN_RESULTS_STORAGE_KEY, LAST_SCAN_TIMESTAMP_STORAGE_KEY, BLOCKED_UNTIL_STORAGE_KEY } from "../constants/constants";
+import { WHITELISTED_RESULTS_STORAGE_KEY, TIMINGS_STORAGE_KEY, LAST_SCAN_RESULTS_STORAGE_KEY, LAST_SCAN_TIMESTAMP_STORAGE_KEY, LAST_SCAN_COMPLETE_STORAGE_KEY, LAST_SCAN_FOLLOWERS_STORAGE_KEY, BLOCKED_UNTIL_STORAGE_KEY } from "../constants/constants";
 import { deduplicateUsersById, getCookie } from "./utils";
 
 /**
@@ -76,11 +76,9 @@ export const importWhitelist = (
 /**
  * Clear all whitelist data
  */
+// The caller asks for confirmation (WhitelistManager); asking twice here also let the
+// in-memory list be cleared while storage kept it when the second dialog was cancelled.
 export const clearWhitelist = (): void => {
-  if (!confirm("Are you sure you want to clear the entire whitelist? This action cannot be undone.")) {
-    return;
-  }
-  
   localStorage.removeItem(WHITELISTED_RESULTS_STORAGE_KEY);
 };
 
@@ -172,11 +170,18 @@ const cacheKeySuffix = (accountId?: string | null): string => `-${accountId ?? g
  * scan that outlives an account switch under the account it came from, instead
  * of overwriting the new account's cache.
  */
-export const saveCachedScanResults = (results: readonly UserNode[], accountId?: string | null): void => {
+export const saveCachedScanResults = (
+  results: readonly UserNode[],
+  accountId: string | null | undefined,
+  complete: boolean,
+  withFollowers = false,
+): void => {
   try {
     const suffix = cacheKeySuffix(accountId);
     localStorage.setItem(LAST_SCAN_RESULTS_STORAGE_KEY + suffix, JSON.stringify(results));
     localStorage.setItem(LAST_SCAN_TIMESTAMP_STORAGE_KEY + suffix, String(Date.now()));
+    localStorage.setItem(LAST_SCAN_COMPLETE_STORAGE_KEY + suffix, complete ? "1" : "0");
+    localStorage.setItem(LAST_SCAN_FOLLOWERS_STORAGE_KEY + suffix, withFollowers ? "1" : "0");
   } catch (e) {
     console.warn("Could not cache scan results:", e);
   }
@@ -185,11 +190,23 @@ export const saveCachedScanResults = (results: readonly UserNode[], accountId?: 
 /**
  * Load cached scan results from localStorage
  */
-export const loadCachedScanResults = (): { results: readonly UserNode[]; timestamp: number } | null => {
+export interface CachedScan {
+  readonly results: readonly UserNode[];
+  readonly timestamp: number;
+  // False for interrupted scans, and for caches written before this flag existed
+  // (those only stored non-followers, so they cannot feed the followers filter).
+  readonly complete: boolean;
+  // True when the results also hold the followers you don't follow back.
+  readonly withFollowers: boolean;
+}
+
+export const loadCachedScanResults = (): CachedScan | null => {
   try {
     const suffix = cacheKeySuffix();
     const raw = localStorage.getItem(LAST_SCAN_RESULTS_STORAGE_KEY + suffix);
     const time = localStorage.getItem(LAST_SCAN_TIMESTAMP_STORAGE_KEY + suffix);
+    const complete = localStorage.getItem(LAST_SCAN_COMPLETE_STORAGE_KEY + suffix) === "1";
+    const withFollowers = localStorage.getItem(LAST_SCAN_FOLLOWERS_STORAGE_KEY + suffix) === "1";
     if (!raw || !time) {
       return null;
     }
@@ -200,9 +217,34 @@ export const loadCachedScanResults = (): { results: readonly UserNode[]; timesta
     return {
       results: deduplicateUsersById(parsed as readonly UserNode[]),
       timestamp: Number(time),
+      complete,
+      withFollowers,
     };
   } catch {
     return null;
+  }
+};
+
+// Drops unfollowed accounts from the saved scan, so loading it afterwards does not
+// list them as still followed. The scan's date and completeness are kept.
+export const removeFromCachedScan = (ids: readonly string[]): void => {
+  if (ids.length === 0) {
+    return;
+  }
+  try {
+    const key = LAST_SCAN_RESULTS_STORAGE_KEY + cacheKeySuffix();
+    const raw = localStorage.getItem(key);
+    if (!raw) {
+      return;
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return;
+    }
+    const removed = new Set(ids);
+    localStorage.setItem(key, JSON.stringify(parsed.filter((user: UserNode) => !removed.has(user.id))));
+  } catch (e) {
+    console.warn("Could not update the saved scan:", e);
   }
 };
 

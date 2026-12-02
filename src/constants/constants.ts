@@ -33,6 +33,9 @@ export const WHITELISTED_RESULTS_STORAGE_KEY = "iu_whitelisted-results";
 export const TIMINGS_STORAGE_KEY = "iu_timings";
 export const LAST_SCAN_RESULTS_STORAGE_KEY = "iu_last-scan-results";
 export const LAST_SCAN_TIMESTAMP_STORAGE_KEY = "iu_last-scan-time";
+export const LAST_SCAN_COMPLETE_STORAGE_KEY = "iu_last-scan-complete";
+// "1" when the saved scan also holds the followers you don't follow back.
+export const LAST_SCAN_FOLLOWERS_STORAGE_KEY = "iu_last-scan-followers";
 // Persisted across reloads: starting a scan/unfollow before this is refused.
 export const BLOCKED_UNTIL_STORAGE_KEY = "iu_blocked_until";
 export const BLOCKED_COOLDOWN_MS = 10 * 60 * 1000;

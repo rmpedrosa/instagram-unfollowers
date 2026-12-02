@@ -1,6 +1,6 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { Typename, UserNode } from "../model/user";
-import { exportWhitelist, importWhitelist, clearWhitelist, mergeWhitelists } from "../utils/whitelist-manager";
+import { clearWhitelist } from "../utils/whitelist-manager";
 import { Language, t } from "../utils/i18n";
 
 interface WhitelistManagerProps {
@@ -10,58 +10,9 @@ interface WhitelistManagerProps {
 }
 
 export const WhitelistManager = ({ whitelistedUsers, onWhitelistUpdate, lang }: WhitelistManagerProps) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [importMode, setImportMode] = useState<"replace" | "merge">("merge");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [showPasteArea, setShowPasteArea] = useState(false);
   const [pasteText, setPasteText] = useState("");
-
-  const handleExport = () => {
-    exportWhitelist(whitelistedUsers);
-    setMessage({ type: "success", text: t(lang, "whitelistExported") });
-    setTimeout(() => setMessage(null), 3000);
-  };
-
-  const handleImportClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    if (!file) return;
-
-    importWhitelist(
-      file,
-      (importedUsers) => {
-        let finalUsers: readonly UserNode[];
-        
-        if (importMode === "merge") {
-          finalUsers = mergeWhitelists(whitelistedUsers, importedUsers);
-          const newUsersCount = finalUsers.length - whitelistedUsers.length;
-          setMessage({ 
-            type: "success", 
-            text: `Merged successfully! Added ${newUsersCount} new users (${importedUsers.length} imported, ${importedUsers.length - newUsersCount} duplicates skipped)` 
-          });
-        } else {
-          finalUsers = importedUsers;
-          setMessage({ 
-            type: "success", 
-            text: `Replaced whitelist with ${importedUsers.length} users` 
-          });
-        }
-        
-        onWhitelistUpdate(finalUsers);
-        setTimeout(() => setMessage(null), 5000);
-      },
-      (errorMessage) => {
-        setMessage({ type: "error", text: errorMessage });
-        setTimeout(() => setMessage(null), 5000);
-      }
-    );
-
-    // Reset file input
-    event.currentTarget.value = "";
-  };
 
   const handleClear = () => {
     if (!confirm(t(lang, "clearWhitelistConfirm"))) {
@@ -126,119 +77,52 @@ export const WhitelistManager = ({ whitelistedUsers, onWhitelistUpdate, lang }: 
     setShowPasteArea(false);
     setMessage({
       type: "success",
-      text: t(lang, "pastedUsersAdded", newNodes.length),
+      text: newNodes.length === 1 ? t(lang, "pastedUserAddedOne") : t(lang, "pastedUsersAdded", newNodes.length),
     });
     setTimeout(() => setMessage(null), 5000);
   };
 
+  // Every button sets type="button": this sits inside the settings form, where a plain
+  // <button> would submit it and close the sheet.
   return (
-    <div className="whitelist-manager">
-      <div className="whitelist-header">
-        <h4>{t(lang, "whitelistTitle")}</h4>
-        <span className="whitelist-count">
-          {whitelistedUsers.length} {whitelistedUsers.length === 1 ? t(lang, "userSingular") : t(lang, "userPlural")}
-        </span>
+    <div className="wl">
+      <div className="wl-head">
+        <h3>{t(lang, "whitelistTitle")}</h3>
+        <span className="wl-count">{t(lang, "whitelistCountLabel", whitelistedUsers.length)}</span>
       </div>
+      <p className="sheet-hint">{t(lang, "whitelistTip")}</p>
 
       {message && (
-        <div className={`whitelist-message ${message.type === "error" ? "error" : "success"}`}>
+        <p className={message.type === "error" ? "inline-msg is-error" : "inline-msg"} role="status">
           {message.text}
-        </div>
+        </p>
       )}
 
-      <div className="whitelist-actions">
-        <button 
-          className="btn btn-export" 
-          onClick={handleExport}
-          disabled={whitelistedUsers.length === 0}
-          title={whitelistedUsers.length === 0 ? "No users" : t(lang, "exportWhitelist")}
-        >
-          📥 {t(lang, "exportWhitelist")}
+      <div className="wl-actions">
+        <button type="button" className="ws-btn" aria-expanded={showPasteArea} onClick={() => setShowPasteArea(!showPasteArea)}>
+          {t(lang, "pasteWhitelist")}
         </button>
-
-        <div className="import-section">
-          <div className="import-mode">
-            <label>
-              <input
-                type="radio"
-                name="importMode"
-                value="merge"
-                checked={importMode === "merge"}
-                onChange={() => setImportMode("merge")}
-              />
-              {t(lang, "mergeWhitelist")}
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="importMode"
-                value="replace"
-                checked={importMode === "replace"}
-                onChange={() => setImportMode("replace")}
-              />
-              {t(lang, "replaceWhitelist")}
-            </label>
-          </div>
-
-          <button 
-            className="btn btn-import" 
-            onClick={handleImportClick}
-            title={t(lang, "importWhitelist")}
-          >
-            📤 {t(lang, "importWhitelist")}
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            onChange={handleFileChange}
-            style={{ display: "none" }}
-          />
-        </div>
-
-        <button 
-          type="button"
-          className="btn btn-paste" 
-          onClick={() => setShowPasteArea(!showPasteArea)}
-          title={t(lang, "pasteWhitelist")}
-        >
-          📋 {t(lang, "pasteWhitelist")}
-        </button>
-
-        <button 
-          className="btn btn-clear" 
-          onClick={handleClear}
-          disabled={whitelistedUsers.length === 0}
-          title={t(lang, "clearWhitelist")}
-        >
-          🗑️ {t(lang, "clearWhitelist")}
+        <span className="spacer" />
+        <button type="button" className="ws-btn ws-btn-ghost is-danger" onClick={handleClear} disabled={whitelistedUsers.length === 0}>
+          {t(lang, "clearWhitelist")}
         </button>
       </div>
 
       {showPasteArea && (
-        <div className="paste-whitelist-box">
+        <div className="paste-box">
           <textarea
-            className="paste-whitelist-textarea"
+            className="ws-input paste-textarea"
+            aria-label={t(lang, "pasteWhitelist")}
             placeholder={t(lang, "pasteWhitelistPlaceholder")}
             value={pasteText}
             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setPasteText(e.currentTarget.value)}
             rows={3}
           />
-          <button
-            type="button"
-            className="btn btn-paste-submit"
-            onClick={handlePasteSubmit}
-          >
-            ➕ {t(lang, "addPastedToWhitelist")}
+          <button type="button" className="ws-btn ws-btn-primary" onClick={handlePasteSubmit}>
+            {t(lang, "addPastedToWhitelist")}
           </button>
         </div>
       )}
-
-      <div className="whitelist-info">
-        <p className="info-text">
-          <strong>💡 Tip:</strong> {t(lang, "whitelistTip")}
-        </p>
-      </div>
     </div>
   );
 };

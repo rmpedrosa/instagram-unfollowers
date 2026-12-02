@@ -1,11 +1,12 @@
 import { UserNode } from "../model/user";
 import { DEFAULT_USERS_PER_SEARCH_CYCLE, INSTAGRAM_ASBD_ID, INSTAGRAM_WEB_APP_ID, UNFOLLOWERS_PER_PAGE, WITHOUT_PROFILE_PICTURE_URL_IDS } from "../constants/constants";
 import { ScanningTab } from "../model/scanning-tab";
-import { ScanningFilter } from "../model/scanning-filter";
+import { FilterMode, ScanningFilter } from "../model/scanning-filter";
+import { ResultsSort } from "../model/results-sort";
 import { UnfollowLogEntry } from "../model/unfollow-log-entry";
 import { UnfollowFilter } from "../model/unfollow-filter";
 
-export async function copyListToClipboard(nonFollowersList: readonly UserNode[], alertMessage: string = 'List copied to clipboard!'): Promise<void> {
+export async function copyListToClipboard(nonFollowersList: readonly UserNode[], onCopied: () => void): Promise<void> {
   const sortedList = [...nonFollowersList].sort((a, b) => (a.username > b.username ? 1 : -1));
 
   let output = '';
@@ -14,7 +15,7 @@ export async function copyListToClipboard(nonFollowersList: readonly UserNode[],
   });
 
   await navigator.clipboard.writeText(output);
-  alert(alertMessage);
+  onCopied();
 }
 
 function downloadBlob(blob: Blob, filename: string): void {
@@ -29,8 +30,10 @@ function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function exportToJSON(users: readonly UserNode[]) {
-  downloadBlob(new Blob([JSON.stringify(users, null, 2)], { type: "application/json" }), "instagram_unfollowers.json");
+// tagNamesOf adds each account's tag names to the export.
+export function exportToJSON(users: readonly UserNode[], tagNamesOf?: (userId: string) => readonly string[]) {
+  const data = tagNamesOf ? users.map(user => ({ ...user, tags: tagNamesOf(user.id) })) : users;
+  downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), "instagram_unfollowers.json");
 }
 
 // Spreadsheet apps execute cells starting with these characters, so they get a
@@ -41,14 +44,19 @@ function csvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-export function exportToCSV(users: readonly UserNode[]) {
-  const headers = ['id', 'username', 'full_name', 'is_verified', 'is_private', 'profile_pic_url'];
+export function exportToCSV(users: readonly UserNode[], tagNamesOf?: (userId: string) => readonly string[]) {
+  const headers = ['id', 'username', 'full_name', 'is_verified', 'is_private', 'you_follow', 'follows_you', 'close_friend', 'story_hidden', 'tags', 'profile_pic_url'];
   const rows = users.map(user => [
     user.id,
     user.username,
     user.full_name,
     user.is_verified,
     user.is_private,
+    user.followed_by_viewer !== false,
+    user.follows_viewer,
+    user.is_bestie ?? '',
+    user.is_story_hidden ?? '',
+    tagNamesOf ? tagNamesOf(user.id).join('; ') : '',
     user.profile_pic_url
   ].map(csvCell).join(","));
 
@@ -72,8 +80,40 @@ export function deduplicateUsersById(users: readonly UserNode[], seenIds = new S
   });
 }
 
-export function getCurrentPageUnfollowers(nonFollowersList: readonly UserNode[], currentPage: number): readonly UserNode[] {
-  const sortedList = [...nonFollowersList].sort((a, b) => (a.username > b.username ? 1 : -1));
+const compareUsernames = (a: UserNode, b: UserNode): number => (a.username > b.username ? 1 : -1);
+
+// Accounts without a rank (older caches) go last in both date orders.
+const rankOrInfinity = (user: UserNode): number => user.follow_rank ?? Number.POSITIVE_INFINITY;
+
+export function sortUsers(users: readonly UserNode[], sort: ResultsSort = 'alphabetical'): UserNode[] {
+  const sorted = [...users];
+  switch (sort) {
+    case 'alphabetical':
+      return sorted.sort(compareUsernames);
+    case 'recent':
+      return sorted.sort((a, b) => rankOrInfinity(a) - rankOrInfinity(b) || compareUsernames(a, b));
+    case 'oldest':
+      return sorted.sort((a, b) => {
+        const ra = rankOrInfinity(a);
+        const rb = rankOrInfinity(b);
+        if (ra === rb) {
+          return compareUsernames(a, b);
+        }
+        if (ra === Number.POSITIVE_INFINITY) {
+          return 1;
+        }
+        if (rb === Number.POSITIVE_INFINITY) {
+          return -1;
+        }
+        return rb - ra;
+      });
+    default:
+      return assertUnreachable(sort);
+  }
+}
+
+export function getCurrentPageUnfollowers(nonFollowersList: readonly UserNode[], currentPage: number, sort: ResultsSort = 'alphabetical'): readonly UserNode[] {
+  const sortedList = sortUsers(nonFollowersList, sort);
   const startIndex = UNFOLLOWERS_PER_PAGE * (currentPage - 1);
   return sortedList.slice(startIndex, startIndex + UNFOLLOWERS_PER_PAGE);
 }
@@ -85,17 +125,70 @@ export function isWithoutProfilePicture(user: UserNode): boolean {
   return WITHOUT_PROFILE_PICTURE_URL_IDS.some(id => user.profile_pic_url.includes(id));
 }
 
+// True when two entries refer to the same Instagram account. Pasted whitelist
+// entries only carry a reliable username, so the username is compared too.
+export function isSameAccount(a: UserNode, b: UserNode): boolean {
+  return a.id === b.id || a.username.trim().toLowerCase() === b.username.trim().toLowerCase();
+}
+
+export function matchesFilterMode(mode: FilterMode, hasAttribute: boolean): boolean {
+  switch (mode) {
+    case 'all':
+      return true;
+    case 'only':
+      return hasAttribute;
+    case 'exclude':
+      return !hasAttribute;
+    default:
+      return assertUnreachable(mode);
+  }
+}
+
+// What getUsersForDisplay needs from the tags. Without it, tag filters and tag
+// protection are ignored.
+export interface DisplayContext {
+  readonly tagIdsOf: (userId: string) => readonly string[];
+  readonly protectedTagIds: ReadonlySet<string>;
+}
+
+export function isProtectedByTag(userId: string, context?: DisplayContext): boolean {
+  return Boolean(context && context.protectedTagIds.size > 0 && context.tagIdsOf(userId).some(id => context.protectedTagIds.has(id)));
+}
+
+function matchesTagFilter(userId: string, filter: ScanningFilter, context?: DisplayContext): boolean {
+  if (!context || (filter.tagIds.length === 0 && !filter.untagged)) {
+    return true;
+  }
+  const ids = context.tagIdsOf(userId);
+  if (filter.untagged && ids.length === 0) {
+    return true;
+  }
+  if (filter.tagIds.length === 0) {
+    return false;
+  }
+  return filter.tagMatch === 'all'
+    ? filter.tagIds.every(id => ids.includes(id))
+    : filter.tagIds.some(id => ids.includes(id));
+}
+
 export function getUsersForDisplay(
   results: readonly UserNode[],
   whitelistedResults: readonly UserNode[],
   currentTab: ScanningTab,
   searchTerm: string,
   filter: ScanningFilter,
+  context?: DisplayContext,
 ): readonly UserNode[] {
   const users: UserNode[] = [];
   const whitelistedIds = new Set(whitelistedResults.map(user => user.id));
+  // Usernames pasted into the whitelist get a placeholder id that never matches a real
+  // account, so whitelisted entries are matched by username as well.
+  const whitelistedUsernames = new Set(whitelistedResults.map(user => user.username.trim().toLowerCase()));
   for (const result of results) {
-    const isWhitelisted = whitelistedIds.has(result.id);
+    const isWhitelisted =
+      whitelistedIds.has(result.id) ||
+      whitelistedUsernames.has(result.username.trim().toLowerCase()) ||
+      isProtectedByTag(result.id, context);
     switch (currentTab) {
       case "non_whitelisted":
         if (isWhitelisted) {
@@ -110,18 +203,31 @@ export function getUsersForDisplay(
       default:
         assertUnreachable(currentTab);
     }
-    if (!filter.showPrivate && result.is_private) {
+    if (!matchesFilterMode(filter.following ?? 'only', result.followed_by_viewer !== false)) {
       continue;
     }
-    if (!filter.showVerified && result.is_verified) {
+    if (filter.relationship === 'non_followers' && result.follows_viewer) {
       continue;
     }
-    // Scans only keep accounts that don't follow back; this also hides
-    // mutuals stored by older cached scans.
-    if (result.follows_viewer) {
+    if (filter.relationship === 'followers' && !result.follows_viewer) {
       continue;
     }
-    if (!filter.showWithOutProfilePicture && isWithoutProfilePicture(result)) {
+    if (!matchesFilterMode(filter.verified, result.is_verified)) {
+      continue;
+    }
+    if (!matchesFilterMode(filter.privateAccounts, result.is_private)) {
+      continue;
+    }
+    if (filter.noPicture !== 'all' && !matchesFilterMode(filter.noPicture, isWithoutProfilePicture(result))) {
+      continue;
+    }
+    if (!matchesFilterMode(filter.closeFriends, result.is_bestie === true)) {
+      continue;
+    }
+    if (!matchesFilterMode(filter.hiddenStory ?? 'all', result.is_story_hidden === true)) {
+      continue;
+    }
+    if (!matchesTagFilter(result.id, filter, context)) {
       continue;
     }
     const userMatchesSearchTerm =
@@ -257,7 +363,7 @@ function tokensFromHtml(html: string): WebSessionTokens | null {
 // fb_dtsg and lsd are the per-session tokens instagram.com's GraphQL writes
 // carry. They come from the page's module registry when it is still loaded,
 // otherwise from the inline page data, otherwise from a fresh copy of the page.
-async function getWebSessionTokens(): Promise<WebSessionTokens | null> {
+export async function getWebSessionTokens(): Promise<WebSessionTokens | null> {
   if (cachedWebSessionTokens !== null) {
     return cachedWebSessionTokens;
   }
@@ -287,7 +393,7 @@ async function getWebSessionTokens(): Promise<WebSessionTokens | null> {
 }
 
 // Instagram's checksum of fb_dtsg: "2" followed by the sum of its char codes.
-function jazoest(fbDtsg: string): string {
+export function jazoest(fbDtsg: string): string {
   let sum = 0;
   for (let i = 0; i < fbDtsg.length; i++) {
     sum += fbDtsg.charCodeAt(i);
@@ -439,9 +545,14 @@ export interface FriendshipsPage {
 
 // `userId` defaults to the logged-in viewer; pass another account's id to read
 // that account's following/followers list instead.
-export function friendshipsUrlGenerator(kind: FriendshipsListKind, maxId?: string, count: number = DEFAULT_USERS_PER_SEARCH_CYCLE, userId?: string): string {
+// Same values as the "Sort by" menu of the following list in the Instagram app.
+// Only honoured for the viewer's own following list.
+export type FriendshipsOrder = 'date_followed_latest' | 'date_followed_earliest';
+
+export function friendshipsUrlGenerator(kind: FriendshipsListKind, maxId?: string, count: number = DEFAULT_USERS_PER_SEARCH_CYCLE, userId?: string, order?: FriendshipsOrder): string {
   const targetId = userId ?? getCookie('ds_user_id');
-  const base = `https://www.instagram.com/api/v1/friendships/${targetId}/${kind}/?count=${count}&search_surface=follow_list_page`;
+  const orderParam = order === undefined ? '' : `&order=${order}`;
+  const base = `https://www.instagram.com/api/v1/friendships/${targetId}/${kind}/?count=${count}&search_surface=follow_list_page${orderParam}`;
   return maxId === undefined ? base : `${base}&max_id=${encodeURIComponent(maxId)}`;
 }
 
@@ -460,11 +571,11 @@ export class InstagramApiError extends Error {
   }
 }
 
-export async function fetchFriendshipsPage(kind: FriendshipsListKind, maxId?: string, count?: number, userId?: string): Promise<FriendshipsPage> {
-  return fetchFriendshipsPageFromUrl(friendshipsUrlGenerator(kind, maxId, count, userId));
+export async function fetchFriendshipsPage(kind: FriendshipsListKind, maxId?: string, count?: number, userId?: string, order?: FriendshipsOrder): Promise<FriendshipsPage> {
+  return fetchFriendshipsPageFromUrl(friendshipsUrlGenerator(kind, maxId, count, userId, order));
 }
 
-async function fetchFriendshipsPageFromUrl(url: string, headers?: Record<string, string>): Promise<FriendshipsPage> {
+export async function fetchFriendshipsPageFromUrl(url: string, headers?: Record<string, string>): Promise<FriendshipsPage> {
   const response = await fetch(url, {
     credentials: 'same-origin',
     headers: headers ?? instagramApiHeaders(),
@@ -494,7 +605,33 @@ async function fetchFriendshipsPageFromUrl(url: string, headers?: Record<string,
   return data as FriendshipsPage;
 }
 
-export function rawFriendshipUserToUserNode(raw: RawFriendshipUser, followsViewer: boolean): UserNode {
+// The viewer's Close Friends list ("besties"). The web returns it in one page; next_max_id is
+// still followed, with a cap, in case Instagram starts paging it.
+export async function fetchCloseFriendsIndex(): Promise<FollowerIndex> {
+  const index = createFollowerIndex();
+  let maxId: string | undefined;
+  for (let page = 0; page < 20; page++) {
+    const query = maxId === undefined ? '' : `?max_id=${encodeURIComponent(maxId)}`;
+    const data = await fetchFriendshipsPageFromUrl(`https://www.instagram.com/api/v1/friendships/besties/${query}`);
+    for (const user of data.users ?? []) {
+      addFollowerToIndex(index, user);
+    }
+    if (!data.next_max_id) {
+      break;
+    }
+    maxId = data.next_max_id;
+  }
+  return index;
+}
+
+export function rawFriendshipUserToUserNode(
+  raw: RawFriendshipUser,
+  followsViewer: boolean,
+  followRank?: number,
+  isBestie?: boolean,
+  isStoryHidden?: boolean,
+  followedByViewer = true,
+): UserNode {
   return {
     id: String(raw.pk_id ?? raw.pk),
     username: raw.username,
@@ -502,12 +639,13 @@ export function rawFriendshipUserToUserNode(raw: RawFriendshipUser, followsViewe
     profile_pic_url: raw.profile_pic_url,
     is_private: raw.is_private ?? false,
     is_verified: raw.is_verified ?? false,
-    // These endpoints don't expose either of these, and nothing in the app
-    // reads them beyond this mapping, so they're set to the values that are
-    // true by construction for entries drawn from your own following list.
-    followed_by_viewer: true,
+    // False only for followers you don't follow back, which come from the followers list.
+    followed_by_viewer: followedByViewer,
     requested_by_viewer: false,
     follows_viewer: followsViewer,
+    ...(followRank === undefined ? {} : { follow_rank: followRank }),
+    ...(isBestie === undefined ? {} : { is_bestie: isBestie }),
+    ...(isStoryHidden === undefined ? {} : { is_story_hidden: isStoryHidden }),
   };
 }
 

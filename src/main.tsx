@@ -1,11 +1,9 @@
-import React, { ChangeEvent, useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { render } from "react-dom";
 import "./styles.scss";
 
 import { Typename, UserNode } from "./model/user";
 import { Toast } from "./components/Toast";
-import { UserCheckIcon } from "./components/icons/UserCheckIcon";
-import { UserUncheckIcon } from "./components/icons/UserUncheckIcon";
 import {
   DEFAULT_TIME_BETWEEN_SEARCH_CYCLES,
   DEFAULT_TIME_BETWEEN_UNFOLLOWS,
@@ -24,13 +22,16 @@ import {
   assertUnreachable,
   createFollowerIndex,
   deduplicateUsersById,
+  fetchCloseFriendsIndex,
   fetchFriendshipsPage,
+  FollowerIndex,
   FriendshipsListKind,
+  FriendshipsOrder,
   FriendshipsPage,
   getCookie,
-  getCurrentPageUnfollowers,
   getUsersForDisplay,
   InstagramApiError,
+  isProtectedByTag,
   isUserInFollowerIndex,
   RawFriendshipUser,
   rawFriendshipUserToUserNode,
@@ -39,14 +40,22 @@ import {
 } from "./utils/utils";
 import { NotSearching } from "./components/NotSearching";
 import { State } from "./model/state";
+import { DEFAULT_SCANNING_FILTER, ScanningFilter } from "./model/scanning-filter";
+import { ResultsSort } from "./model/results-sort";
+import { UnfollowFilter } from "./model/unfollow-filter";
+import { TagStore } from "./model/tags";
+import { loadTagStore, makeDisplayContext, saveTagStore } from "./utils/tags";
+import { AudienceList, changeAudience, fetchAudienceIndex, fetchHiddenStoryIndex } from "./utils/audience";
 import { Searching } from "./components/Searching";
 import { Toolbar } from "./components/Toolbar";
 import { Unfollowing } from "./components/Unfollowing";
 import { Timings } from "./model/timings";
-import { getBlockedUntil, loadCachedScanResults, loadTimings, loadWhitelist, saveCachedScanResults, saveTimings, saveWhitelist, setBlockedUntil } from "./utils/whitelist-manager";
+import { CachedScan, getBlockedUntil, loadCachedScanResults, removeFromCachedScan, loadTimings, loadWhitelist, saveCachedScanResults, saveTimings, saveWhitelist, setBlockedUntil } from "./utils/whitelist-manager";
 import { getInitialLanguage, Language, saveLanguage, t } from "./utils/i18n";
+import { applyTheme, loadThemePreference, saveThemePreference, ThemePreference, watchSystemTheme } from "./utils/theme";
 
 const LOCAL_PREVIEW_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+const MAX_CONSECUTIVE_UNFOLLOW_FAILURES = 3;
 const isLocalPreview = LOCAL_PREVIEW_HOSTS.has(location.hostname);
 
 const _avatarUrl = (seed: string): string =>
@@ -95,14 +104,65 @@ const _getPreviewUsers = (): readonly UserNode[] => [
   _createPreviewUser("10", "juniper.signal", "Cal Reed", { isVerified: true }),
   _createPreviewUser("11", "keystone.labs", "Mina Torres"),
   _createPreviewUser("12", "lowlight.club", "Owen Voss", { isPrivate: true }),
-];
+  // Scrambled ranks so the date sorts differ visibly from the alphabetical one; a few close friends.
+].map((user, index): UserNode => ({ ...user, follow_rank: (index * 5) % 12, is_bestie: index % 4 === 1, is_story_hidden: index % 6 === 4 }))
+  .concat(_extraPreviewUsers())
+  // Followers you don't follow back.
+  .concat([
+    { ..._createPreviewUser("901", "mosaic.mornings", "Lena Ortiz", { followsViewer: true }), followed_by_viewer: false },
+    { ..._createPreviewUser("902", "quietharbor", "Iker Sanz", { followsViewer: true, isPrivate: true }), followed_by_viewer: false, is_bestie: true },
+    { ..._createPreviewUser("903", "sundial.notes", "Ari Blum", { followsViewer: true }), followed_by_viewer: false, is_story_hidden: true },
+  ]);
+
+// Local preview only: ?n=2000 adds that many generated accounts, to check speed with a real-size list.
+function _extraPreviewUsers(): UserNode[] {
+  const count = isLocalPreview ? Number(new URLSearchParams(location.search).get("n") ?? 0) : 0;
+  const users: UserNode[] = [];
+  for (let i = 0; i < count; i++) {
+    const username = `user${String(i).padStart(5, "0")}.${["art", "studio", "daily", "club"][i % 4]}`;
+    users.push({
+      ..._createPreviewUser(String(1000 + i), username, `Person ${i}`, { isPrivate: i % 3 === 0, isVerified: i % 17 === 0, followsViewer: i % 5 === 0 }),
+      follow_rank: 12 + ((i * 7919) % count),
+      is_bestie: i % 9 === 0,
+      is_story_hidden: i % 13 === 0,
+    });
+  }
+  return users;
+}
 
 
 
 function App() {
   const [state, setState] = useState<State>({
     ...(
-      isLocalPreview && new URLSearchParams(location.search).get("preview") === "scanning"
+      isLocalPreview && new URLSearchParams(location.search).get("preview") === "scan-error"
+        ? {
+          status: "scanning",
+          page: 1,
+          searchTerm: "",
+          currentTab: "non_whitelisted",
+          percentage: 0,
+          isScanningActive: false,
+          scanError: "followers",
+          results: [],
+          selectedResults: [],
+          whitelistedResults: [],
+          filter: DEFAULT_SCANNING_FILTER,
+        } as State
+        : isLocalPreview && new URLSearchParams(location.search).get("preview") === "loading"
+        ? {
+          status: "scanning",
+          page: 1,
+          searchTerm: "",
+          currentTab: "non_whitelisted",
+          percentage: 10,
+          isScanningActive: true,
+          results: [],
+          selectedResults: [],
+          whitelistedResults: [],
+          filter: DEFAULT_SCANNING_FILTER,
+        } as State
+        : isLocalPreview && new URLSearchParams(location.search).get("preview") === "scanning"
         ? {
           status: "scanning",
           page: 1,
@@ -112,11 +172,8 @@ function App() {
           results: _getPreviewUsers(),
           selectedResults: _getPreviewUsers().slice(0, 3),
           whitelistedResults: _getPreviewUsers().slice(10, 12),
-          filter: {
-            showVerified: true,
-            showPrivate: true,
-            showWithOutProfilePicture: true,
-          },
+          filter: DEFAULT_SCANNING_FILTER,
+          followersIncluded: true,
         } as State
         : { status: "initial" as const }
     ),
@@ -142,14 +199,44 @@ function App() {
     saveTimings(timings);
   }, [timings]);
 
-  const [cachedScan, setCachedScan] = useState<{ readonly results: readonly UserNode[]; readonly timestamp: number } | null>(() =>
+  const [cachedScan, setCachedScan] = useState<CachedScan | null>(() =>
     loadCachedScanResults(),
   );
 
   const [lang, setLang] = useState<Language>(() => getInitialLanguage());
+  // Applied in the initializer so the first paint already uses the right theme.
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
+    const preference = loadThemePreference();
+    applyTheme(preference);
+    return preference;
+  });
+  useEffect(() => {
+    applyTheme(themePreference);
+    return watchSystemTheme(themePreference);
+  }, [themePreference]);
+  const handleThemeChange = (preference: ThemePreference) => {
+    setThemePreference(preference);
+    saveThemePreference(preference);
+  };
 
   const [scanningPaused, setScanningPaused] = useState(false);
   const scanningPausedRef = React.useRef(false);
+  // Checked by the unfollow loop before each account and during its pauses.
+  const stopQueueRef = React.useRef(false);
+  const handleStopQueue = () => {
+    stopQueueRef.current = true;
+    setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, stopRequested: true } : prevState));
+  };
+  // Back to the list after the queue: reload the saved scan (unfollowed accounts already
+  // removed from it), or the start screen when there is none.
+  const handleQueueBack = () => {
+    const cached = loadCachedScanResults();
+    if (cached && cached.results.length > 0 && !isLocalPreview) {
+      onLoadCached();
+    } else {
+      setState({ status: "initial" });
+    }
+  };
 
   const pauseScan = () => {
     setScanningPaused(prev => {
@@ -174,7 +261,7 @@ function App() {
       isActiveProcess = Boolean(state.isScanningActive);
       break;
     case "unfollowing":
-      isActiveProcess = !state.aborted && state.percentage < 100;
+      isActiveProcess = !state.aborted && !state.stopped && state.percentage < 100;
       break;
     default:
       assertUnreachable(state);
@@ -197,24 +284,35 @@ function App() {
       percentage: 100,
       isScanningActive: false,
       results: cached.results,
+      // Keep mass unfollow disabled for interrupted or legacy caches, same as after a live partial scan.
+      scanIncomplete: !cached.complete,
+      followersIncluded: cached.withFollowers,
       selectedResults: [],
       whitelistedResults,
-      filter: {
-        showVerified: true,
-        showPrivate: true,
-        showWithOutProfilePicture: true,
-      },
+      filter: DEFAULT_SCANNING_FILTER,
     });
-    setToast({
-      show: true,
-      text: t(lang, "loadedFromCache", cached.results.length),
-    });
+    notify(t(lang, "loadedFromCache", cached.results.length));
   };
+
+  // Bumped to run the scan effect again when a failed scan is retried (the status stays "scanning").
+  const [scanAttempt, setScanAttempt] = useState(0);
 
   const onScan = async () => {
     if (state.status !== "initial") {
       return;
     }
+    startScan();
+  };
+
+  const retryScan = () => {
+    if (state.status !== "scanning" || state.isScanningActive) {
+      return;
+    }
+    startScan();
+    setScanAttempt(attempt => attempt + 1);
+  };
+
+  const startScan = () => {
     if (isLocalPreview) {
       const previewUsers = _getPreviewUsers();
       setState({
@@ -227,11 +325,8 @@ function App() {
         results: previewUsers,
         selectedResults: previewUsers.slice(0, 3),
         whitelistedResults: previewUsers.slice(10, 12),
-        filter: {
-          showVerified: true,
-          showPrivate: true,
-          showWithOutProfilePicture: true,
-        },
+        filter: DEFAULT_SCANNING_FILTER,
+        followersIncluded: true,
       });
       return;
     }
@@ -254,50 +349,160 @@ function App() {
       results: [],
       selectedResults: [],
       whitelistedResults,
-      filter: {
-        showVerified: true,
-        showPrivate: true,
-        showWithOutProfilePicture: true,
-      },
+      filter: DEFAULT_SCANNING_FILTER,
     });
   };
 
-  const handleScanFilter = (e: ChangeEvent<HTMLInputElement>) => {
+  // Short-lived message in the toast; scan progress messages overwrite it as usual.
+  const notify = (text: string) => {
+    setToast({ show: true, text });
+    setTimeout(() => {
+      setToast(current => (current.show && current.text === text ? { show: false } : current));
+    }, 4000);
+  };
+
+  const [tagStore, setTagStore] = useState<TagStore>(() => loadTagStore());
+  const displayContext = useMemo(() => makeDisplayContext(tagStore), [tagStore]);
+
+  const updateTagStore = (next: TagStore) => {
+    setTagStore(next);
+    saveTagStore(next);
+    const nextContext = makeDisplayContext(next);
+    setState(prevState => {
+      if (prevState.status !== "scanning") {
+        return prevState;
+      }
+      // A tag that becomes protected moves its accounts to the whitelist tab, so they leave
+      // a selection made in the other tab; deleted tags leave the filter.
+      const selectedResults =
+        prevState.currentTab === "non_whitelisted"
+          ? prevState.selectedResults.filter(user => !isProtectedByTag(user.id, nextContext))
+          : prevState.selectedResults;
+      const tagIds = prevState.filter.tagIds.filter(id => next.tags.some(tag => tag.id === id));
+      if (selectedResults.length === prevState.selectedResults.length && tagIds.length === prevState.filter.tagIds.length) {
+        return prevState;
+      }
+      return { ...prevState, selectedResults, filter: { ...prevState.filter, tagIds } };
+    });
+  };
+
+  const handleScanFilter = (change: Partial<ScanningFilter>) => {
     if (state.status !== "scanning") {
       return;
     }
-    if (state.selectedResults.length > 0) {
-      if (!confirm("Changing filter options will clear selected users")) {
-        // Force re-render. Bit of a hack but had an issue where the checkbox state was still
-        // changing in the UI even even when not confirming. So updating the state fixes this
-        // by synchronizing the checkboxes with the filter statuses in the state.
-        setState({ ...state });
-        return;
-      }
-    }
+    const filter: ScanningFilter = { ...state.filter, ...change };
+    // Drop selected accounts the new filter hides, so nothing hidden can end up in the
+    // unfollow queue. The rest of the selection is kept.
+    const visible = getUsersForDisplay(state.results, state.whitelistedResults, state.currentTab, state.searchTerm, filter, displayContext);
+    const visibleIds = new Set(visible.map(user => user.id));
+    const selectedResults = state.selectedResults.filter(user => visibleIds.has(user.id));
+    const dropped = state.selectedResults.length - selectedResults.length;
     setState({
       ...state,
-      // Make sure to clear selected results when changing filter options. This is to avoid having
-      // users selected in the unfollow queue but not visible in the UI, which would be confusing.
-      selectedResults: [],
-      filter: {
-        ...state.filter,
-        [e.currentTarget.name]: e.currentTarget.checked,
-      },
+      filter,
+      selectedResults,
+      // A narrower filter can leave fewer pages than the current one; go back to the first.
+      page: 1,
     });
+    if (dropped > 0) {
+      notify(dropped === 1 ? t(lang, "selectionPrunedByFilterOne") : t(lang, "selectionPrunedByFilter", dropped));
+    }
   };
 
-  const handleUnfollowFilter = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleSortChange = (sort: ResultsSort) => {
+    if (state.status !== "scanning") {
+      return;
+    }
+    // Sorting keeps the selection: it only changes the order of the same accounts.
+    setState({ ...state, sort, page: 1 });
+  };
+
+  // Adds or removes accounts from Close Friends, or hides or shows your story to them, in
+  // batches. Afterwards the list is read back from Instagram, which is what the flags in the
+  // results are set from: a 200 answer alone does not prove the change happened.
+  const [audienceBusy, setAudienceBusy] = useState(false);
+  const handleAudienceChange = async (list: AudienceList, on: boolean, users: readonly UserNode[]) => {
+    if (state.status !== "scanning" || audienceBusy) {
+      return;
+    }
+    const flag = list === "besties" ? "is_bestie" : "is_story_hidden";
+    // The selection keeps the account objects from when they were selected; read the flags
+    // from the results, which hold the latest state.
+    const latest = new Map(state.results.map(user => [user.id, user]));
+    const targets = users.map(user => latest.get(user.id) ?? user).filter(user => (user[flag] === true) !== on);
+    if (targets.length === 0) {
+      notify(t(lang, "audienceNothingToDo"));
+      return;
+    }
+    setAudienceBusy(true);
+    // One request per account, as Instagram's settings screens do, with a short human-like
+    // pause between them and a longer one every 25 accounts.
+    const changed = new Set<string>();
+    let failure: { readonly blocked: boolean; readonly detail: string } | null = null;
+    for (let index = 0; index < targets.length; index++) {
+      const user = targets[index];
+      setToast({ show: true, text: t(lang, "audienceProgress", index, targets.length) });
+      if (index > 0) {
+        await sleep(index % 25 === 0 ? 6000 + Math.floor(Math.random() * 3000) : 900 + Math.floor(Math.random() * 900));
+      }
+      const result = isLocalPreview
+        ? await sleep(150).then(() => ({ ok: true, blocked: false, detail: "preview" }))
+        : await changeAudience(list, user, on);
+      if (!result.ok) {
+        console.error(`Instagram ${list} change failed:`, result.detail);
+        failure = { blocked: result.blocked, detail: result.detail };
+        break;
+      }
+      changed.add(user.id);
+    }
+
+    let inList: ((user: UserNode) => boolean) | null = null;
+    if (!isLocalPreview) {
+      try {
+        const index = await fetchAudienceIndex(list);
+        inList = user => index.ids.has(user.id) || index.usernames.has(user.username.toLowerCase());
+      } catch (error) {
+        console.warn("Could not read the list back to confirm the change:", error);
+      }
+    }
+    const nowOn = (user: UserNode): boolean | undefined =>
+      inList ? inList(user) : changed.has(user.id) ? on : user[flag];
+    const unconfirmed = targets.filter(user => changed.has(user.id) && nowOn(user) !== on).length;
+    const confirmed = targets.filter(user => nowOn(user) === on).length;
+
+    // The results cannot change meanwhile: scanning is over and only one change runs at a time.
+    const updatedResults = state.results.map(user => {
+      const value = nowOn(user);
+      return value === user[flag] ? user : { ...user, [flag]: value };
+    });
+    setState(prev => (prev.status === "scanning" ? { ...prev, results: updatedResults } : prev));
+    const accountId = getCookie("ds_user_id");
+    if (accountId && !isLocalPreview) {
+      saveCachedScanResults(updatedResults, accountId, !state.scanIncomplete, Boolean(state.followersIncluded));
+      setCachedScan(loadCachedScanResults());
+    }
+    setAudienceBusy(false);
+
+    if (failure) {
+      setToast({
+        show: true,
+        text: t(lang, failure.blocked ? "audienceBlocked" : "audienceFailed", changed.size, targets.length),
+      });
+    } else if (unconfirmed > 0) {
+      setToast({ show: true, text: t(lang, "audienceUnconfirmed", unconfirmed) });
+    } else {
+      const key = list === "besties"
+        ? (on ? "audienceDoneBestiesAdd" : "audienceDoneBestiesRemove")
+        : (on ? "audienceDoneHide" : "audienceDoneShow");
+      notify(t(lang, key, confirmed));
+    }
+  };
+
+  const handleUnfollowFilter = (filter: UnfollowFilter) => {
     if (state.status !== "unfollowing") {
       return;
     }
-    setState({
-      ...state,
-      filter: {
-        ...state.filter,
-        [e.currentTarget.name]: e.currentTarget.checked,
-      },
-    });
+    setState({ ...state, filter });
   };
 
   const toggleUser = (newStatus: boolean, user: UserNode) => {
@@ -313,64 +518,6 @@ function App() {
       setState({
         ...state,
         selectedResults: state.selectedResults.filter(result => result.id !== user.id),
-      });
-    }
-  };
-
-  const toggleAllUsers = (e: ChangeEvent<HTMLInputElement>) => {
-    if (state.status !== "scanning") {
-      return;
-    }
-    const displayed = getUsersForDisplay(
-      state.results,
-      state.whitelistedResults,
-      state.currentTab,
-      state.searchTerm,
-      state.filter,
-    );
-    if (e.currentTarget.checked) {
-      const currentIds = new Set(state.selectedResults.map(u => u.id));
-      const toAdd = displayed.filter(u => !currentIds.has(u.id));
-      setState({
-        ...state,
-        selectedResults: [...state.selectedResults, ...toAdd],
-      });
-    } else {
-      const displayedIds = new Set(displayed.map(u => u.id));
-      setState({
-        ...state,
-        selectedResults: state.selectedResults.filter(u => !displayedIds.has(u.id)),
-      });
-    }
-  };
-
-  // it will work the same as toggleAllUsers, but it will select everyone on the current page.
-  const toggleCurrentePageUsers = (e: ChangeEvent<HTMLInputElement>) => {
-    if (state.status !== "scanning") {
-      return;
-    }
-    const pageUsers = getCurrentPageUnfollowers(
-      getUsersForDisplay(
-        state.results,
-        state.whitelistedResults,
-        state.currentTab,
-        state.searchTerm,
-        state.filter,
-      ),
-      state.page,
-    );
-    if (e.currentTarget.checked) {
-      const currentIds = new Set(state.selectedResults.map(u => u.id));
-      const toAdd = pageUsers.filter(u => !currentIds.has(u.id));
-      setState({
-        ...state,
-        selectedResults: [...state.selectedResults, ...toAdd],
-      });
-    } else {
-      const pageUserIds = new Set(pageUsers.map(u => u.id));
-      setState({
-        ...state,
-        selectedResults: state.selectedResults.filter(u => !pageUserIds.has(u.id)),
       });
     }
   };
@@ -421,7 +568,9 @@ function App() {
       setState(prevState =>
         prevState.status === "scanning" ? { ...prevState, isScanningActive: false } : prevState,
       );
-      setToast({ show: true, text: t(lang, "scanFailedFollowing") });
+      setState(prevState =>
+        prevState.status === "scanning" ? { ...prevState, scanError: "session" } : prevState,
+      );
       return;
     }
 
@@ -444,6 +593,7 @@ function App() {
       kind: FriendshipsListKind,
       maxId?: string,
       count?: number,
+      order?: FriendshipsOrder,
     ): Promise<PageResult> => {
       let retries = 0;
       const maxRetries = 3;
@@ -451,7 +601,7 @@ function App() {
       while (true) {
         checkScanAccount();
         try {
-          return { ok: true, page: await fetchFriendshipsPage(kind, maxId, count, viewerId) };
+          return { ok: true, page: await fetchFriendshipsPage(kind, maxId, count, viewerId, order) };
         } catch (e: any) {
           checkScanAccount();
           const status = e?.status;
@@ -529,11 +679,21 @@ function App() {
     ): Promise<boolean> => {
       let maxId: string | undefined;
       let pagesFetched = 0;
+      // Ask for the following list newest-first so each account's position can be used to sort
+      // by follow date. The followers list is only indexed, so its order does not matter.
+      let order: FriendshipsOrder | undefined = kind === "following" ? "date_followed_latest" : undefined;
 
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       while (true) {
-        const result = await fetchPageWithRetry(kind, maxId, timings.usersPerSearchCycle);
+        const result = await fetchPageWithRetry(kind, maxId, timings.usersPerSearchCycle, order);
         checkScanAccount();
+        if (!result.ok && !result.blocked && order !== undefined && maxId === undefined) {
+          // If Instagram rejects the order parameter, fall back to its default order rather than
+          // failing the scan. Date sorting then follows Instagram's default ranking.
+          console.warn(`${kind} request with order=${order} failed; retrying with Instagram's default order.`);
+          order = undefined;
+          continue;
+        }
         if (!result.ok) {
           console.error(`Stopping ${kind} scan early.`);
           return false;
@@ -572,9 +732,12 @@ function App() {
       const followerIndex = createFollowerIndex();
       let followersCount = 0;
 
+      // Followers are kept too, so the ones you don't follow back can be listed after the scan.
+      const followerUsers: RawFriendshipUser[] = [];
       const indexFollowersPage = async (pageUsers: readonly RawFriendshipUser[]): Promise<boolean> => {
         for (const user of pageUsers) {
           addFollowerToIndex(followerIndex, user);
+          followerUsers.push(user);
           followersCount++;
         }
 
@@ -610,13 +773,10 @@ function App() {
         // to be falsely flagged as unfollowers.
         setState(prevState =>
           prevState.status === "scanning"
-            ? { ...prevState, isScanningActive: false, scanIncomplete: true }
+            ? { ...prevState, isScanningActive: false, scanIncomplete: true, scanError: "followers" }
             : prevState,
         );
-        setToast({
-          show: true,
-          text: t(lang, "scanFailedFollowers"),
-        });
+        setToast({ show: false });
         return;
       }
 
@@ -627,32 +787,51 @@ function App() {
           : prevState,
       );
 
+      // Close Friends: one extra request. If it fails the scan goes on and accounts are
+      // simply not marked, rather than failing the whole scan over an optional detail.
+      let closeFriendsIndex: FollowerIndex | null = null;
+      try {
+        closeFriendsIndex = await fetchCloseFriendsIndex();
+      } catch (error) {
+        console.warn("Could not load the Close Friends list; scanning without it.", error);
+      }
+      checkScanAccount();
+      // Same for the accounts you hide your story from.
+      let hiddenStoryIndex: FollowerIndex | null = null;
+      try {
+        hiddenStoryIndex = await fetchHiddenStoryIndex();
+      } catch (error) {
+        console.warn("Could not load the hidden-story list; scanning without it.", error);
+      }
+      checkScanAccount();
+
       // Phase 2: Walk the viewer's following list and check each against the follower index.
-      // Accounts not in the index genuinely do not follow back and are progressively streamed to UI.
-      const nonFollowers: UserNode[] = [];
-      const seenNonFollowerIds = new Set<string>();
+      // Every followed account is kept and flagged with follows_viewer, so the sidebar filters
+      // can show non-followers, mutuals or both. Accounts are streamed to the UI as they are checked.
+      const followingUsers: UserNode[] = [];
+      const seenFollowingIds = new Set<string>();
       let checkedCount = 0;
 
       const checkFollowingPage = async (pageUsers: readonly RawFriendshipUser[]): Promise<boolean> => {
-        const nonFollowersBatch: UserNode[] = [];
+        const followingBatch: UserNode[] = [];
 
         for (const user of pageUsers) {
           const followsViewer = isUserInFollowerIndex(followerIndex, user);
-          if (!followsViewer) {
-            nonFollowersBatch.push(rawFriendshipUserToUserNode(user, false));
-          }
+          const isBestie = closeFriendsIndex === null ? undefined : isUserInFollowerIndex(closeFriendsIndex, user);
+          const isStoryHidden = hiddenStoryIndex === null ? undefined : isUserInFollowerIndex(hiddenStoryIndex, user);
+          followingBatch.push(rawFriendshipUserToUserNode(user, followsViewer, checkedCount, isBestie, isStoryHidden));
           checkedCount++;
         }
 
-        const newNonFollowersBatch = deduplicateUsersById(nonFollowersBatch, seenNonFollowerIds);
-        nonFollowers.push(...newNonFollowersBatch);
+        const newFollowingBatch = deduplicateUsersById(followingBatch, seenFollowingIds);
+        followingUsers.push(...newFollowingBatch);
         const followingProgress = Math.min(99, 50 + Math.round(50 * (1 - 1 / (1 + checkedCount / 150))));
 
         setState(prevState =>
           prevState.status === "scanning"
             ? {
                 ...prevState,
-                results: newNonFollowersBatch.length > 0 ? [...prevState.results, ...newNonFollowersBatch] : prevState.results,
+                results: newFollowingBatch.length > 0 ? [...prevState.results, ...newFollowingBatch] : prevState.results,
                 totalScanned: checkedCount,
                 percentage: followingProgress,
               }
@@ -676,20 +855,36 @@ function App() {
 
       if (!followingCompleted && checkedCount === 0) {
         setState(prevState =>
-          prevState.status === "scanning" ? { ...prevState, isScanningActive: false } : prevState,
+          prevState.status === "scanning" ? { ...prevState, isScanningActive: false, scanError: "following" } : prevState,
         );
-        setToast({
-          show: true,
-          text: t(lang, "scanFailedFollowing"),
-        });
+        setToast({ show: false });
         return;
       }
 
       const scanIsComplete = followingCompleted;
 
-      if (scanIsComplete || nonFollowers.length > 0) {
-        saveCachedScanResults(nonFollowers, viewerId);
-        setCachedScan({ results: nonFollowers, timestamp: Date.now() });
+      // Followers you don't follow back. Only once the following list was walked to the end:
+      // with part of it missing, someone you do follow would show up here by mistake.
+      const followingIndex = createFollowerIndex();
+      followingUsers.forEach(user => addFollowerToIndex(followingIndex, { pk: user.id, username: user.username } as RawFriendshipUser));
+      const fans: UserNode[] = [];
+      if (scanIsComplete) {
+        const seenFanIds = new Set<string>();
+        for (const user of followerUsers) {
+          if (isUserInFollowerIndex(followingIndex, user)) {
+            continue;
+          }
+          const isBestie = closeFriendsIndex === null ? undefined : isUserInFollowerIndex(closeFriendsIndex, user);
+          const isStoryHidden = hiddenStoryIndex === null ? undefined : isUserInFollowerIndex(hiddenStoryIndex, user);
+          fans.push(rawFriendshipUserToUserNode(user, true, undefined, isBestie, isStoryHidden, false));
+        }
+        fans.splice(0, fans.length, ...deduplicateUsersById(fans, seenFanIds));
+      }
+      const allUsers = [...followingUsers, ...fans];
+
+      if (scanIsComplete || followingUsers.length > 0) {
+        saveCachedScanResults(allUsers, viewerId, scanIsComplete, scanIsComplete);
+        setCachedScan({ results: allUsers, timestamp: Date.now(), complete: scanIsComplete, withFollowers: scanIsComplete });
       }
 
       setState(prevState => {
@@ -700,8 +895,9 @@ function App() {
           ...prevState,
           percentage: 100,
           scanIncomplete: !scanIsComplete,
+          followersIncluded: scanIsComplete,
           isScanningActive: false,
-          results: nonFollowers,
+          results: allUsers,
           totalScanned: checkedCount,
         };
       });
@@ -725,11 +921,59 @@ function App() {
     });
     // Dependency array not entirely legit, but works this way. TODO: Find a way to fix.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.status]);
+  }, [state.status, scanAttempt]);
 
   useEffect(() => {
+    // Sleeps while exposing the wait in state, which drives the countdown in the queue view.
+    const pauseQueue = async (ms: number, kind: "short" | "long") => {
+      const startedAt = Date.now();
+      const until = startedAt + ms;
+      setState(prevState =>
+        prevState.status === "unfollowing" ? { ...prevState, pause: { kind, startedAt, until } } : prevState,
+      );
+      // Sleep in short steps so a stop request does not wait out a five-minute pause.
+      while (Date.now() < until && !stopQueueRef.current) {
+        await sleep(Math.min(250, until - Date.now()));
+      }
+      setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, pause: undefined } : prevState));
+    };
+
+    const markStopped = (reason: "user" | "failures") =>
+      setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, stopped: reason, pause: undefined } : prevState));
+
+    const forgetUnfollowed = (ids: readonly string[]) => removeFromCachedScan(ids);
+
     const unfollow = async () => {
-      if (state.status !== "unfollowing" || isLocalPreview) {
+      if (state.status !== "unfollowing") {
+        return;
+      }
+      stopQueueRef.current = false;
+      if (isLocalPreview) {
+        // Local preview only: walk the queue with fake results so the queue screen can be
+        // reviewed without touching Instagram. Every fourth account "fails", and every fifth
+        // is followed by a 10-second stand-in for the long safety pause.
+        for (let i = 0; i < state.selectedResults.length; i++) {
+          if (i > 0) {
+            await pauseQueue(1500, "short");
+            if (i % 5 === 0) {
+              await pauseQueue(10000, "long");
+            }
+          }
+          if (stopQueueRef.current) {
+            markStopped("user");
+            return;
+          }
+          const user = state.selectedResults[i];
+          setState(prevState =>
+            prevState.status === "unfollowing"
+              ? {
+                  ...prevState,
+                  percentage: Math.round(((i + 1) / prevState.selectedResults.length) * 100),
+                  unfollowLog: [...prevState.unfollowLog, { user, unfollowedSuccessfully: i % 4 !== 3 }],
+                }
+              : prevState,
+          );
+        }
         return;
       }
 
@@ -749,14 +993,26 @@ function App() {
       }
 
       let counter = 0;
+      // Several failures in a row usually mean Instagram is refusing requests without saying so.
+      let consecutiveFailures = 0;
+      const unfollowedIds: string[] = [];
       for (const user of state.selectedResults) {
+        if (stopQueueRef.current) {
+          markStopped("user");
+          break;
+        }
         counter += 1;
         // Fix: Changed from Math.floor to Math.round to ensure progress reaches 100%
         // Math.floor would leave progress at 99% when near completion
         const percentage = Math.round((counter / state.selectedResults.length) * 100);
+        let succeeded = false;
         try {
           const result = await unfollowUser(user, csrftoken);
           const success = result.outcome === "unfollowed";
+          succeeded = success;
+          if (success) {
+            unfollowedIds.push(user.id);
+          }
           const isActionBlocked = result.outcome === "blocked";
           if (!success) {
             console.warn(`Unfollow for ${user.username} not confirmed: ${result.detail}`);
@@ -806,21 +1062,26 @@ function App() {
             };
           });
         }
+        consecutiveFailures = succeeded ? 0 : consecutiveFailures + 1;
+        if (consecutiveFailures >= MAX_CONSECUTIVE_UNFOLLOW_FAILURES) {
+          markStopped("failures");
+          break;
+        }
         // If unfollowing the last user in the list, no reason to wait.
         if (user === state.selectedResults[state.selectedResults.length - 1]) {
           break;
         }
-        await sleep(Math.floor(Math.random() * (timings.timeBetweenUnfollows * 1.2 - timings.timeBetweenUnfollows)) + timings.timeBetweenUnfollows);
+        await pauseQueue(
+          Math.floor(Math.random() * (timings.timeBetweenUnfollows * 1.2 - timings.timeBetweenUnfollows)) + timings.timeBetweenUnfollows,
+          "short",
+        );
 
         if (counter % 5 === 0) {
-          setToast({
-            show: true,
-            text: t(lang, "sleepingSafety", `${Math.round(timings.timeToWaitAfterFiveUnfollows / 60000)}m`),
-          });
-          await sleep(timings.timeToWaitAfterFiveUnfollows);
+          // Shown as a countdown in the queue view instead of a toast.
+          await pauseQueue(timings.timeToWaitAfterFiveUnfollows, "long");
         }
-        setToast({ show: false });
       }
+      forgetUnfollowed(unfollowedIds);
     };
     unfollow();
     // Dependency array not entirely legit, but works this way. TODO: Find a way to fix.
@@ -837,12 +1098,19 @@ function App() {
       markup = <Searching
         state={state}
         handleScanFilter={handleScanFilter}
+        handleSortChange={handleSortChange}
         toggleUser={toggleUser}
         pauseScan={pauseScan}
         setState={setState}
         scanningPaused={scanningPaused}
-        UserCheckIcon={UserCheckIcon}
-        UserUncheckIcon={UserUncheckIcon}
+        notify={notify}
+        onRetryScan={retryScan}
+        onAudienceChange={handleAudienceChange}
+        audienceBusy={audienceBusy}
+        timings={timings}
+        tagStore={tagStore}
+        onTagStoreChange={updateTagStore}
+        displayContext={displayContext}
         lang={lang}
       ></Searching>;
       break;
@@ -852,6 +1120,8 @@ function App() {
       markup = <Unfollowing
         state={state}
         handleUnfollowFilter={handleUnfollowFilter}
+        onStop={handleStopQueue}
+        onBack={handleQueueBack}
         lang={lang}
       ></Unfollowing>;
       break;
@@ -860,7 +1130,7 @@ function App() {
       assertUnreachable(state);
   }
 
-  const showScanWarning = state.status === "scanning" && state.results.length === 0;
+  const showScanWarning = state.status === "scanning" && state.results.length === 0 && !state.scanError;
 
   return (
     <main id="main" role="main" className={`iu ${showScanWarning ? "has-scan-warning" : ""}`}>
@@ -869,19 +1139,23 @@ function App() {
           state={state}
           setState={setState}
           isActiveProcess={isActiveProcess}
-          toggleAllUsers={toggleAllUsers}
-          toggleCurrentePageUsers={toggleCurrentePageUsers}
+          notify={notify}
           setTimings={setTimings}
           currentTimings={timings}
           whitelistedUsers={state.status === "scanning" ? state.whitelistedResults : loadWhitelist()}
           onWhitelistUpdate={onWhitelistUpdate}
           lang={lang}
           onLanguageChange={handleLanguageChange}
+          themePreference={themePreference}
+          onThemeChange={handleThemeChange}
+          tagStore={tagStore}
+          onTagStoreChange={updateTagStore}
+          displayContext={displayContext}
         ></Toolbar>
 
         {markup}
 
-        {toast.show && <Toast show={toast.show} message={toast.text} onClose={() => setToast({ show: false })} />}
+        {toast.show && <Toast show={toast.show} message={toast.text} closeLabel={t(lang, "close")} onClose={() => setToast({ show: false })} />}
       </section>
     </main>
   );
