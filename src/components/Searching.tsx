@@ -36,7 +36,7 @@ import { AudienceList } from "../utils/audience";
 
 export interface SearchingProps {
   state: State;
-  setState: (state: State) => void;
+  setState: (state: State | ((prevState: State) => State)) => void;
   scanningPaused: boolean;
   pauseScan: () => void;
   handleScanFilter: (change: Partial<ScanningFilter>) => void;
@@ -244,7 +244,11 @@ export const Searching = ({
     const selectedResults = state.selectedResults.filter(selected => selected.id !== user.id);
     switch (state.currentTab) {
       case "non_whitelisted":
-        updateWhitelist([...state.whitelistedResults, user], selectedResults);
+        // A second click before the list re-renders must not add the account twice.
+        updateWhitelist(
+          state.whitelistedResults.some(entry => entry.id === user.id) ? state.whitelistedResults : [...state.whitelistedResults, user],
+          selectedResults,
+        );
         break;
       case "whitelisted":
         updateWhitelist(state.whitelistedResults.filter(entry => !isSameAccount(entry, user)), selectedResults);
@@ -276,8 +280,6 @@ export const Searching = ({
   };
 
   const startUnfollow = () => {
-    //TODO TEMP until types are properly fixed
-    // @ts-ignore
     setState(prevState => {
       if (prevState.status !== "scanning" || prevState.selectedResults.length === 0) {
         return prevState;
@@ -642,7 +644,9 @@ export const Searching = ({
                 ? t(lang, "scanFailedSession")
                 : state.scanError === "followers"
                   ? t(lang, "scanFailedFollowers")
-                  : t(lang, "scanFailedFollowing")}
+                  : state.scanError === "unexpected"
+                    ? t(lang, "scanUnexpectedError")
+                    : t(lang, "scanFailedFollowing")}
             </p>
             <button type="button" className="ws-btn ws-btn-primary" onClick={onRetryScan}>
               {t(lang, "retryScan")}

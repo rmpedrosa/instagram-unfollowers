@@ -219,7 +219,9 @@ export const Unfollowing = ({ state, handleUnfollowFilter, onStop, onBack, lang 
       <article className="unfollow-log-container">
         <h1 className="sr-only">{t(lang, "unfollowQueue")}</h1>
         {state.aborted && (
-          <p className="notice is-error" role="alert">{t(lang, "actionBlockedWarning")}</p>
+          <p className="notice is-error" role="alert">
+            {t(lang, state.aborted === "sessionMissing" ? "sessionTokenMissing" : "actionBlockedWarning")}
+          </p>
         )}
         {finished && <p className="notice is-success">{t(lang, "allDone")}</p>}
         {state.stopped === "user" && (

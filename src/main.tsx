@@ -219,6 +219,14 @@ function App() {
     saveThemePreference(preference);
   };
 
+  // The scan / unfollow effects run for minutes and only re-run on status
+  // changes, so they read language and timings through refs to pick up
+  // changes the user makes while they are running.
+  const langRef = React.useRef(lang);
+  langRef.current = lang;
+  const timingsRef = React.useRef(timings);
+  timingsRef.current = timings;
+
   const [scanningPaused, setScanningPaused] = useState(false);
   const scanningPausedRef = React.useRef(false);
   // Checked by the unfollow loop before each account and during its pauses.
@@ -623,7 +631,7 @@ function App() {
               checkScanAccount();
               setToast({
                 show: true,
-                text: t(lang, "rateLimitPause", sec),
+                text: t(langRef.current, "rateLimitPause", sec),
               });
               await sleep(1000);
             }
@@ -650,18 +658,18 @@ function App() {
       }
 
       await sleep(Math.floor(Math.random() * 700) + 300);
-      await sleep(Math.floor(Math.random() * (timings.timeBetweenSearchCycles - timings.timeBetweenSearchCycles * 0.7)) + timings.timeBetweenSearchCycles);
+      await sleep(Math.floor(Math.random() * (timingsRef.current.timeBetweenSearchCycles - timingsRef.current.timeBetweenSearchCycles * 0.7)) + timingsRef.current.timeBetweenSearchCycles);
 
       requestsSinceLongSleep++;
       if (requestsSinceLongSleep >= CHECKS_BEFORE_LONG_SLEEP) {
         requestsSinceLongSleep = 0;
         const longSleepVar = Math.max(
           0,
-          timings.timeToWaitAfterFiveSearchCycles + (Math.random() * 10000 - 5000), // +/- 5 seconds
+          timingsRef.current.timeToWaitAfterFiveSearchCycles + (Math.random() * 10000 - 5000), // +/- 5 seconds
         );
         setToast({
           show: true,
-          text: t(lang, "sleepingSafety", Math.round(longSleepVar / 1000)),
+          text: t(langRef.current, "sleepingSafety", Math.round(longSleepVar / 1000)),
         });
         await sleep(longSleepVar);
       }
@@ -685,7 +693,7 @@ function App() {
 
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       while (true) {
-        const result = await fetchPageWithRetry(kind, maxId, timings.usersPerSearchCycle, order);
+        const result = await fetchPageWithRetry(kind, maxId, timingsRef.current.usersPerSearchCycle, order);
         checkScanAccount();
         if (!result.ok && !result.blocked && order !== undefined && maxId === undefined) {
           // If Instagram rejects the order parameter, fall back to its default order rather than
@@ -754,7 +762,7 @@ function App() {
 
         setToast({
           show: true,
-          text: t(lang, "indexingFollowersProgress", followersCount),
+          text: t(langRef.current, "indexingFollowersProgress", followersCount),
         });
 
         return true;
@@ -840,7 +848,7 @@ function App() {
 
         setToast({
           show: true,
-          text: t(lang, "scanningFollowingProgress", checkedCount),
+          text: t(langRef.current, "scanningFollowingProgress", checkedCount),
         });
 
         return true;
@@ -905,19 +913,28 @@ function App() {
       setToast({
         show: true,
         text: scanIsComplete
-          ? t(lang, "scanCompleted")
-          : t(lang, "partialScanInterrupted", checkedCount),
+          ? t(langRef.current, "scanCompleted")
+          : t(langRef.current, "partialScanInterrupted", checkedCount),
       });
     };
     scan().catch(error => {
       if (error !== scanAccountChanged) {
-        throw error;
+        // Unexpected failure: stop the scan instead of leaving the UI stuck
+        // in "scanning" forever. Unfollowing stays locked (scanIncomplete).
+        console.error("Scan failed unexpectedly:", error);
+        setState(prevState =>
+          prevState.status === "scanning"
+            ? { ...prevState, isScanningActive: false, scanIncomplete: true, scanError: "unexpected" }
+            : prevState,
+        );
+        setToast({ show: false });
+        return;
       }
       scanningPausedRef.current = false;
       setScanningPaused(false);
       setCachedScan(loadCachedScanResults());
       setState({ status: "initial" });
-      setToast({ show: true, text: t(lang, "scanAccountChanged") });
+      setToast({ show: true, text: t(langRef.current, "scanAccountChanged") });
     });
     // Dependency array not entirely legit, but works this way. TODO: Find a way to fix.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -981,15 +998,19 @@ function App() {
       if (blockedUntil > Date.now()) {
         setToast({
           show: true,
-          text: t(lang, "rateLimitPause", Math.ceil((blockedUntil - Date.now()) / 1000)),
+          text: t(langRef.current, "rateLimitPause", Math.ceil((blockedUntil - Date.now()) / 1000)),
         });
-        setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, aborted: true } : prevState));
+        setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, aborted: "blocked" } : prevState));
         return;
       }
 
       const csrftoken = getCookie("csrftoken");
       if (csrftoken === null) {
-        throw new Error("csrftoken cookie is null");
+        // Throwing here would be an unhandled rejection and freeze the queue UI.
+        console.error("csrftoken cookie is null");
+        setToast({ show: true, text: t(langRef.current, "sessionTokenMissing") });
+        setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, aborted: "sessionMissing" } : prevState));
+        return;
       }
 
       let counter = 0;
@@ -1038,9 +1059,9 @@ function App() {
             setBlockedUntil(Date.now() + BLOCKED_COOLDOWN_MS);
             setToast({
               show: true,
-              text: t(lang, "actionBlockedWarning"),
+              text: t(langRef.current, "actionBlockedWarning"),
             });
-            setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, aborted: true } : prevState));
+            setState(prevState => (prevState.status === "unfollowing" ? { ...prevState, aborted: "blocked" } : prevState));
             break;
           }
         } catch (e) {
@@ -1072,13 +1093,13 @@ function App() {
           break;
         }
         await pauseQueue(
-          Math.floor(Math.random() * (timings.timeBetweenUnfollows * 1.2 - timings.timeBetweenUnfollows)) + timings.timeBetweenUnfollows,
+          Math.floor(Math.random() * (timingsRef.current.timeBetweenUnfollows * 1.2 - timingsRef.current.timeBetweenUnfollows)) + timingsRef.current.timeBetweenUnfollows,
           "short",
         );
 
         if (counter % 5 === 0) {
           // Shown as a countdown in the queue view instead of a toast.
-          await pauseQueue(timings.timeToWaitAfterFiveUnfollows, "long");
+          await pauseQueue(timingsRef.current.timeToWaitAfterFiveUnfollows, "long");
         }
       }
       forgetUnfollowed(unfollowedIds);
