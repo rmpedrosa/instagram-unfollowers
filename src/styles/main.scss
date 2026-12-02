@@ -3219,3 +3219,54 @@ html[data-iu-theme] .iu .tag.cr-status {
 .iu .inline-confirm .inline-msg {
   margin-bottom: 0.5rem;
 }
+
+// Scan error: why it stopped (limited / changed / network).
+.iu .scan-error-cause {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+// Connection check (Settings)
+.iu .check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.iu .check-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  font-size: 0.875rem;
+}
+
+.iu .check-detail {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+html[data-iu-theme] .iu .tag.check-status {
+  &.is-ok {
+    background: var(--success-soft);
+    color: var(--success);
+  }
+
+  &.is-limited {
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+    color: color-mix(in srgb, var(--warning) 68%, var(--text));
+  }
+
+  &.is-changed,
+  &.is-network,
+  &.is-session {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+}

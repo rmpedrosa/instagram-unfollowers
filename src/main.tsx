@@ -7,6 +7,7 @@ import { Toast } from "./components/Toast";
 import { CancelRequests } from "./components/CancelRequests";
 import { CancelRequest } from "./model/cancel-request";
 import { previewCancelRequests } from "./utils/preview";
+import { isInstagramError, logInstagramError } from "./utils/instagram-errors";
 import {
   DEFAULT_TIME_BETWEEN_SEARCH_CYCLES,
   DEFAULT_TIME_BETWEEN_UNFOLLOWS,
@@ -609,6 +610,8 @@ function App() {
     type PageResult =
       | { readonly ok: true; readonly page: FriendshipsPage }
       | { readonly ok: false; readonly blocked: boolean };
+    // Kind of the last failed request, shown with the scan error.
+    let lastFailure: "limited" | "changed" | "network" = "changed";
 
     const fetchPageWithRetry = async (
       kind: FriendshipsListKind,
@@ -627,11 +630,11 @@ function App() {
           checkScanAccount();
           const status = e?.status;
           const message = String(e?.message ?? "");
+          // Limits and HTML-instead-of-JSON answers (a soft throttle on long lists) are retried;
+          // see parsers.ts for how answers are classified.
           const isRateLimitOrSoftBlock =
             (e instanceof InstagramApiError || e?.name === "InstagramApiError") &&
-            (status === 429 ||
-              e?.notJson === true ||
-              /feedback_required|checkpoint|rate limit|please wait/i.test(message));
+            (status === 429 || e?.notJson === true || (isInstagramError(e) && e.failure === "limited"));
           const isNetworkError = e instanceof TypeError || /fetch|network/i.test(message);
           const isTransient = isRateLimitOrSoftBlock || isNetworkError;
 
@@ -651,7 +654,8 @@ function App() {
             setToast({ show: false });
             continue;
           }
-          console.error(`${kind} request failed:`, e);
+          logInstagramError(e, `${kind} request failed`);
+          lastFailure = isInstagramError(e) && e.failure === "limited" ? "limited" : isNetworkError ? "network" : "changed";
           if (isRateLimitOrSoftBlock) {
             // Remember the 429 so the next scan/unfollow does not walk straight back into it.
             setBlockedUntil(Date.now() + BLOCKED_COOLDOWN_MS);
@@ -794,7 +798,7 @@ function App() {
         // to be falsely flagged as unfollowers.
         setState(prevState =>
           prevState.status === "scanning"
-            ? { ...prevState, isScanningActive: false, scanIncomplete: true, scanError: "followers" }
+            ? { ...prevState, isScanningActive: false, scanIncomplete: true, scanError: "followers", scanErrorCause: lastFailure }
             : prevState,
         );
         setToast({ show: false });
@@ -876,7 +880,7 @@ function App() {
 
       if (!followingCompleted && checkedCount === 0) {
         setState(prevState =>
-          prevState.status === "scanning" ? { ...prevState, isScanningActive: false, scanError: "following" } : prevState,
+          prevState.status === "scanning" ? { ...prevState, isScanningActive: false, scanError: "following", scanErrorCause: lastFailure } : prevState,
         );
         setToast({ show: false });
         return;

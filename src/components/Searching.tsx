@@ -648,6 +648,11 @@ export const Searching = ({
                     ? t(lang, "scanUnexpectedError")
                     : t(lang, "scanFailedFollowing")}
             </p>
+            {(state.scanError === "followers" || state.scanError === "following") && state.scanErrorCause && (
+              <p className="scan-error-cause">
+                {t(lang, state.scanErrorCause === "limited" ? "scanCauseLimited" : state.scanErrorCause === "network" ? "scanCauseNetwork" : "scanCauseChanged")}
+              </p>
+            )}
             <button type="button" className="ws-btn ws-btn-primary" onClick={onRetryScan}>
               {t(lang, "retryScan")}
             </button>

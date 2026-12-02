@@ -1,0 +1,15 @@
+{
+  // Compiles the parser tests for Node (node:test, no test framework to install).
+  // Run with: npm run test:parsers
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2019",
+    "lib": ["dom", "es2019"],
+    "types": ["node"],
+    "outDir": "../.test-build",
+    "rootDir": "..",
+    "noEmitOnError": true
+  },
+  "include": ["./*.test.ts"]
+}

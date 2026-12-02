@@ -11,6 +11,7 @@ import { TagStore } from "../model/tags";
 import { exportBackup, mergeBackup } from "../utils/backup";
 import { saveCancelWhitelist } from "../utils/cancel-requests";
 import { useFocusTrap } from "../utils/a11y";
+import { ConnectionCheck } from "./ConnectionCheck";
 
 interface SettingMenuProps {
   setSettingState: (state: boolean) => void;
@@ -258,6 +259,10 @@ export const SettingMenu = ({
               </button>
               <input ref={backupInputRef} type="file" accept=".json" onChange={handleBackupFile} style={{ display: "none" }} />
             </div>
+          </section>
+
+          <section className="sheet-section">
+            <ConnectionCheck lang={lang} />
           </section>
         </div>
 

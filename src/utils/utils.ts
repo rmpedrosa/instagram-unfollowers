@@ -1,5 +1,23 @@
 import { UserNode } from "../model/user";
-import { DEFAULT_USERS_PER_SEARCH_CYCLE, INSTAGRAM_ASBD_ID, INSTAGRAM_WEB_APP_ID, UNFOLLOWERS_PER_PAGE, WITHOUT_PROFILE_PICTURE_URL_IDS } from "../constants/constants";
+import {
+  BESTIES_PATH,
+  DEFAULT_USERS_PER_SEARCH_CYCLE,
+  FOLLOW_LIST_SEARCH_SURFACE,
+  friendshipsListPath,
+  INSTAGRAM_ASBD_ID,
+  INSTAGRAM_ORIGIN,
+  INSTAGRAM_WEB_APP_ID,
+  SESSION_TOKEN_MODULES,
+  UNFOLLOW_CONTAINER_MODULE,
+  UNFOLLOW_NAV_CHAIN,
+  UNFOLLOWERS_PER_PAGE,
+  unfollowPath,
+  WITHOUT_PROFILE_PICTURE_URL_IDS,
+  WWW_CLAIM_RESPONSE_HEADER,
+  WWW_CLAIM_STORAGE_KEY,
+} from "../constants/constants";
+import { parseFriendshipsPage, parseSessionTokens, parseUnfollowAnswer, WebSessionTokens } from "./parsers";
+import { InstagramApiError } from "./instagram-errors";
 import { ScanningTab } from "../model/scanning-tab";
 import { FilterMode, ScanningFilter } from "../model/scanning-filter";
 import { ResultsSort } from "../model/results-sort";
@@ -289,8 +307,7 @@ export function getCookie(name: string): string | null {
 // --- Headers instagram.com's own web client sends on /api/v1 calls --------
 // X-IG-WWW-Claim: Instagram stores it in sessionStorage ("www-claim-v2") and
 // refreshes it via the X-IG-Set-WWW-Claim response header. "0" is accepted
-// when none is known yet.
-const WWW_CLAIM_STORAGE_KEY = 'www-claim-v2';
+// when none is known yet. Names in constants.ts.
 let wwwClaim: string | null = null;
 
 function getWwwClaim(): string {
@@ -305,7 +322,7 @@ function getWwwClaim(): string {
 }
 
 export function rememberWwwClaim(response: Response): void {
-  const claim = response.headers.get('x-ig-set-www-claim');
+  const claim = response.headers.get(WWW_CLAIM_RESPONSE_HEADER);
   if (claim) {
     wwwClaim = claim;
     try {
@@ -343,22 +360,10 @@ export interface UnfollowResult {
   readonly detail: string;
 }
 
-interface WebSessionTokens {
-  readonly fbDtsg: string;
-  readonly lsd: string;
-  readonly revision?: string;
-}
+export type { WebSessionTokens };
+export { InstagramApiError };
 
 let cachedWebSessionTokens: WebSessionTokens | null = null;
-
-function tokensFromHtml(html: string): WebSessionTokens | null {
-  const fbDtsg = /"DTSGInitialData",\[\],\{"token":"([^"]+)"/.exec(html)?.[1] ?? /"dtsg":\{"token":"([^"]+)"/.exec(html)?.[1];
-  const lsd = /"LSD",\[\],\{"token":"([^"]+)"/.exec(html)?.[1];
-  if (!fbDtsg || !lsd) {
-    return null;
-  }
-  return { fbDtsg, lsd, revision: /"client_revision":(\d+)/.exec(html)?.[1] };
-}
 
 // fb_dtsg and lsd are the per-session tokens instagram.com's GraphQL writes
 // carry. They come from the page's module registry when it is still loaded,
@@ -370,21 +375,21 @@ export async function getWebSessionTokens(): Promise<WebSessionTokens | null> {
   try {
     const req = (window as any).require;
     if (typeof req === 'function') {
-      const fbDtsg = req('DTSGInitialData')?.token;
-      const lsd = req('LSD')?.token;
+      const fbDtsg = req(SESSION_TOKEN_MODULES.dtsg)?.token;
+      const lsd = req(SESSION_TOKEN_MODULES.lsd)?.token;
       if (fbDtsg && lsd) {
-        cachedWebSessionTokens = { fbDtsg, lsd, revision: String(req('SiteData')?.client_revision ?? '') || undefined };
+        cachedWebSessionTokens = { fbDtsg, lsd, revision: String(req(SESSION_TOKEN_MODULES.siteData)?.client_revision ?? '') || undefined };
         return cachedWebSessionTokens;
       }
     }
   } catch {
     // Module registry unavailable; fall back to the HTML.
   }
-  cachedWebSessionTokens = tokensFromHtml(document.documentElement.innerHTML);
+  cachedWebSessionTokens = parseSessionTokens(document.documentElement.innerHTML);
   if (cachedWebSessionTokens === null) {
     try {
-      const res = await fetch('https://www.instagram.com/', { credentials: 'same-origin' });
-      cachedWebSessionTokens = tokensFromHtml(await res.text());
+      const res = await fetch(`${INSTAGRAM_ORIGIN}/`, { credentials: 'same-origin' });
+      cachedWebSessionTokens = parseSessionTokens(await res.text());
     } catch (e) {
       console.warn('Could not load Instagram session tokens:', e);
     }
@@ -424,7 +429,7 @@ export async function isStillFollowing(user: { readonly id: string; readonly use
   if (viewerId === null) {
     return null;
   }
-  const url = `https://www.instagram.com/api/v1/friendships/${viewerId}/following/?count=12&query=${encodeURIComponent(user.username)}&search_surface=follow_list_page`;
+  const url = `${INSTAGRAM_ORIGIN}${friendshipsListPath(viewerId, 'following')}?count=12&query=${encodeURIComponent(user.username)}&search_surface=${FOLLOW_LIST_SEARCH_SURFACE}`;
   try {
     const page = await fetchFriendshipsPageFromUrl(url);
     const target = user.username.toLowerCase();
@@ -450,8 +455,8 @@ export async function unfollowUser(user: { readonly id: string; readonly usernam
     return { outcome: 'failed', detail: 'could not find the fb_dtsg/lsd session tokens on the page' };
   }
   const body = new URLSearchParams({
-    container_module: 'profile',
-    nav_chain: 'PolarisProfilePostsTabRoot:profilePage:1:via_cold_start',
+    container_module: UNFOLLOW_CONTAINER_MODULE,
+    nav_chain: UNFOLLOW_NAV_CHAIN,
     user_id: user.id,
     jazoest: jazoest(tokens.fbDtsg),
     fb_dtsg: tokens.fbDtsg,
@@ -464,7 +469,7 @@ export async function unfollowUser(user: { readonly id: string; readonly usernam
     extra['X-Instagram-AJAX'] = tokens.revision;
   }
 
-  const res = await fetch(`https://www.instagram.com/api/v1/friendships/destroy/${user.id}/`, {
+  const res = await fetch(`${INSTAGRAM_ORIGIN}${unfollowPath(user.id)}`, {
     headers: instagramApiHeaders(extra),
     method: 'POST',
     credentials: 'same-origin',
@@ -472,27 +477,18 @@ export async function unfollowUser(user: { readonly id: string; readonly usernam
   });
   rememberWwwClaim(res);
   const text = await res.text().catch(() => '');
-  let data: any = null;
-  try {
-    data = JSON.parse(text.replace(/^for \(;;\);/, ''));
-  } catch {
-    // Not JSON; reported below with enough context to see what came back.
+  const answer = parseUnfollowAnswer({
+    status: res.status,
+    ok: res.ok,
+    contentType: res.headers.get('content-type') || '',
+    text,
+    finalUrl: res.url,
+    redirected: res.redirected,
+  });
+  if (answer.outcome !== 'answered') {
+    return answer;
   }
-
-  const errorText = JSON.stringify(data?.errors ?? data?.error ?? '') + ` ${data?.message ?? ''} ${data?.errorSummary ?? ''}`;
-  const isActionBlocked =
-    res.status === 429 ||
-    data?.spam === true ||
-    /feedback_required|checkpoint|action_blocked|try again later|rate limit/i.test(errorText);
-  if (isActionBlocked) {
-    return { outcome: 'blocked', detail: `HTTP ${res.status}: ${errorText.trim()}` };
-  }
-  if (!res.ok || data === null || data.errors || data.error || data.status !== 'ok') {
-    const body = data === null
-      ? `not JSON (content-type ${res.headers.get('content-type')}, redirected ${res.redirected}, final URL ${res.url}): ${text.slice(0, 300)}`
-      : JSON.stringify(data).slice(0, 1000);
-    return { outcome: 'failed', detail: `HTTP ${res.status}, body ${body}` };
-  }
+  const data = answer.data;
 
   const fs = findFriendshipStatus(data);
   if (fs && (fs.following === true || fs.outgoing_request === true)) {
@@ -552,23 +548,8 @@ export type FriendshipsOrder = 'date_followed_latest' | 'date_followed_earliest'
 export function friendshipsUrlGenerator(kind: FriendshipsListKind, maxId?: string, count: number = DEFAULT_USERS_PER_SEARCH_CYCLE, userId?: string, order?: FriendshipsOrder): string {
   const targetId = userId ?? getCookie('ds_user_id');
   const orderParam = order === undefined ? '' : `&order=${order}`;
-  const base = `https://www.instagram.com/api/v1/friendships/${targetId}/${kind}/?count=${count}&search_surface=follow_list_page${orderParam}`;
+  const base = `${INSTAGRAM_ORIGIN}${friendshipsListPath(String(targetId), kind)}?count=${count}&search_surface=${FOLLOW_LIST_SEARCH_SURFACE}${orderParam}`;
   return maxId === undefined ? base : `${base}&max_id=${encodeURIComponent(maxId)}`;
-}
-
-export class InstagramApiError extends Error {
-  readonly status: number;
-  // True when Instagram answered with its HTML page instead of JSON. On long
-  // lists this happens mid-scan as a soft throttle (often after a few thousand
-  // followers), so callers treat it as transient and retry after a pause.
-  readonly notJson: boolean;
-  constructor(status: number, message: string, notJson: boolean = false) {
-    super(message);
-    Object.setPrototypeOf(this, InstagramApiError.prototype);
-    this.name = 'InstagramApiError';
-    this.status = status;
-    this.notJson = notJson;
-  }
 }
 
 export async function fetchFriendshipsPage(kind: FriendshipsListKind, maxId?: string, count?: number, userId?: string, order?: FriendshipsOrder): Promise<FriendshipsPage> {
@@ -581,28 +562,16 @@ export async function fetchFriendshipsPageFromUrl(url: string, headers?: Record<
     headers: headers ?? instagramApiHeaders(),
   });
   rememberWwwClaim(response);
-  const contentType = response.headers.get('content-type') || '';
   const text = await response.text().catch(() => '');
-  const describe = () =>
-    `Instagram returned HTTP ${response.status} (${contentType || 'no content-type'}, redirected ${response.redirected}, final URL ${response.url}) for ${url}: ${text.slice(0, 200)}`;
-  if (!response.ok) {
-    throw new InstagramApiError(response.status, describe());
-  }
-  // Instagram answers throttled or unauthorised API calls with its 200 HTML
-  // page, sometimes even labelled as JSON, so parse defensively.
-  let data: any;
-  try {
-    if (!/json/i.test(contentType)) {
-      throw new Error('not JSON');
-    }
-    data = JSON.parse(text);
-  } catch {
-    throw new InstagramApiError(response.status, describe(), true);
-  }
-  if (data?.status === 'fail' || (!data?.users && data?.message)) {
-    throw new InstagramApiError(response.status, data?.message || `Instagram returned failure status for ${url}`);
-  }
-  return data as FriendshipsPage;
+  return parseFriendshipsPage({
+    status: response.status,
+    ok: response.ok,
+    contentType: response.headers.get('content-type') || '',
+    text,
+    url,
+    finalUrl: response.url,
+    redirected: response.redirected,
+  });
 }
 
 // The viewer's Close Friends list ("besties"). The web returns it in one page; next_max_id is
@@ -612,7 +581,7 @@ export async function fetchCloseFriendsIndex(): Promise<FollowerIndex> {
   let maxId: string | undefined;
   for (let page = 0; page < 20; page++) {
     const query = maxId === undefined ? '' : `?max_id=${encodeURIComponent(maxId)}`;
-    const data = await fetchFriendshipsPageFromUrl(`https://www.instagram.com/api/v1/friendships/besties/${query}`);
+    const data = await fetchFriendshipsPageFromUrl(`${INSTAGRAM_ORIGIN}${BESTIES_PATH}${query}`);
     for (const user of data.users ?? []) {
       addFollowerToIndex(index, user);
     }

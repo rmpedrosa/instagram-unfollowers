@@ -11,3 +11,4 @@ instagram-whitelist-*.json
 instagram_unfollowers.json
 instagram_unfollowers.csv
 pending_follow_requests*.json
+.test-build/

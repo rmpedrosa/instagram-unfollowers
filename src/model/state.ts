@@ -23,6 +23,8 @@ type ScanningState = {
   readonly followersIncluded?: boolean;
   // Why the scan stopped without results; the list shows it with a retry button.
   readonly scanError?: ScanError;
+  // Whether Instagram was limiting requests or answered something unexpected when the scan stopped.
+  readonly scanErrorCause?: "limited" | "changed" | "network";
   readonly isScanningActive?: boolean;
   readonly totalScanned?: number;
 };
