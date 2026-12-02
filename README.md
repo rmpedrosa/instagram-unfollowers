@@ -28,27 +28,23 @@ Propio de esta versión:
 
 ## Uso
 
-Necesitas Node (la versión está en `.nvmrc`) y haber ejecutado `npm install` una vez.
+La forma rápida, sin compilar nada:
 
-1. Compila: `npm run build`. Genera `dist/dist.js`.
-2. Crea el bookmarklet:
+1. Abre `public/index.html` en Chrome (arrastra el archivo a una ventana de Chrome).
+2. Arrastra el botón **Bookmarklet** a la barra de marcadores. Si ya tenías uno, bórralo antes.
+3. Abre instagram.com con tu cuenta iniciada y pulsa el marcador.
 
-   ```
-   node -e "const fs=require('fs');fs.writeFileSync('bookmarklet.txt','javascript:'+encodeURIComponent('(function(){'+fs.readFileSync('dist/dist.js','utf8')+'})()'))"
-   ```
+`public/index.html` lleva dentro la última versión compilada: se regenera con cada `npm run build` y se sube al repo junto con el código. En esa misma página está el botón **Copy code**, por si prefieres pegar el código en la consola de instagram.com (`Ctrl + Shift + J`).
 
-3. En Chrome, crea un marcador nuevo y pega el contenido de `bookmarklet.txt` como URL. Si ya tenías uno, sustituye su URL.
-4. Abre instagram.com con tu cuenta iniciada y pulsa el marcador.
-
-Alternativa sin marcador: abre la consola en instagram.com (`Ctrl + Shift + J`), pega el contenido de `dist/dist.js` y pulsa Enter.
-
-Cada vez que cambies el código o traigas un arreglo de upstream hay que repetir los pasos 1 a 3.
+Cada vez que cambies el código o traigas un arreglo de upstream, ejecuta `npm run build`, vuelve a abrir `public/index.html` y sustituye el marcador.
 
 ## Desarrollo
 
+Necesitas Node 18.12 o superior (en `.nvmrc` está la 22) y ejecutar `npm install` una vez.
+
 | Comando | Para qué |
 |---|---|
-| `npm run build` | Build de producción (`dist/dist.js`) y actualiza `public/index.html` |
+| `npm run build` | Build de producción (`dist/dist.js`) y actualiza el bookmarklet de `public/index.html` |
 | `npm run build:preview` | Build de desarrollo en `dist-preview/`, con el modo de vista previa |
 | `npm run test:parsers` | Tests de las funciones que leen las respuestas de Instagram |
 | `npx tsc --noEmit -p .` | Comprobación de tipos |

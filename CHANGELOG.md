@@ -21,11 +21,16 @@ Esta versión parte del commit `8dc78a6` del repo original (14 nov 2026). Los ca
 - #368: turco (parcial; lo que falta sale en inglés).
 
 ### Cambiado
-- Interfaz rehecha (pestañas, hojas modales, tema). Ya no se usan los estilos del original (`_helpers.scss`, `_ux_improvements.scss`).
+- Interfaz rehecha (pestañas, hojas modales, tema). De los estilos del original solo quedan `_variables.scss` y partes de `_helpers.scss` y `_ux_improvements.scss`; los de la pantalla de solicitudes pendientes no se usan.
 - Si Instagram devuelve vacía o incompleta la lista de mejores amigos o de historia oculta, se marca como "desconocido" en vez de "nadie".
 
 ### Quitado
 - Workflows de GitHub Actions del original (publicación en GitHub Pages y protección de `public/index.html`).
+- Capturas de `assets/`, que enseñaban la interfaz del original.
+- Archivos sin uso heredados del original: `src/model/searching-props.ts` (vacío) y los iconos `UserCheckIcon` y `UserUncheckIcon`.
+
+### Arreglado
+- `.nvmrc` pedía Node 16.14, con el que no funcionan `webpack-dev-server` 5 (pide 18.12 o más) ni `npm run test:parsers`. Ahora es 22.
 
 ---
 
