@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Language, t } from '../utils/i18n';
 import { CachedScan, getBlockedUntil } from '../utils/whitelist-manager';
+import { CancelRequest } from '../model/cancel-request';
+import { PendingRequestsDropzone } from './PendingRequestsDropzone';
 
 interface NotSearchingProps {
   onScan?: () => void;
   lang: Language;
   cachedScan?: CachedScan | null;
   onLoadCached?: () => void;
+  onLoadRequests?: (requests: readonly CancelRequest[]) => void;
 }
 
 const MINUTE = 60 * 1000;
@@ -34,7 +37,7 @@ const formatDate = (lang: Language, timestamp: number): string =>
     minute: "2-digit",
   });
 
-export const NotSearching = ({ onScan, lang, cachedScan, onLoadCached }: NotSearchingProps) => {
+export const NotSearching = ({ onScan, lang, cachedScan, onLoadCached, onLoadRequests }: NotSearchingProps) => {
   // Re-render every 30 s so the cooldown and the age of the saved scan stay current.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -84,6 +87,8 @@ export const NotSearching = ({ onScan, lang, cachedScan, onLoadCached }: NotSear
             </button>
           </div>
         )}
+
+        {onLoadRequests && <PendingRequestsDropzone lang={lang} onLoadRequests={onLoadRequests} />}
 
         <ul className="launch-notes">
           <li>{t(lang, "launchNoteReadOnly")}</li>

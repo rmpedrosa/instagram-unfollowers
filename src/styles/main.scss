@@ -3141,3 +3141,81 @@ html:has(.iu) {
   }
 }
 
+
+// Pending requests (upstream #302 / #381), drawn with the same pieces as the results screen.
+.iu .account-avatar.is-placeholder {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+// Status of each request. The text always says it; the tint only helps scanning the list.
+html[data-iu-theme] .iu .tag.cr-status {
+  // Mixed with the text colour: the plain accent and warning fall under 4.5:1 on their own tint.
+  &.is-pending {
+    background: var(--accent-soft);
+    color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  }
+
+  &.is-following {
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+    color: color-mix(in srgb, var(--warning) 68%, var(--text));
+  }
+
+  &.is-done {
+    background: var(--success-soft);
+    color: var(--success);
+  }
+
+  &.is-failed {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  &.is-running {
+    color: var(--text);
+  }
+}
+
+// On phones the results screen hides the tags; here the status is the point of the row.
+@media (max-width: 620px) {
+  .iu .account-row.cr-row {
+    grid-template-columns: auto 2.25rem minmax(0, 1fr) auto auto;
+
+    .account-tags {
+      display: flex;
+    }
+  }
+}
+
+.iu .cr-run-status {
+  flex-wrap: wrap;
+
+  .cr-live {
+    flex-basis: 100%;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.iu .drop-card {
+  margin-top: 0.75rem;
+
+  &.is-dragging {
+    border-style: dashed;
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .inline-msg {
+    margin: 0.25rem 0 0;
+  }
+}
+
+.iu .inline-confirm .inline-msg {
+  margin-bottom: 0.5rem;
+}

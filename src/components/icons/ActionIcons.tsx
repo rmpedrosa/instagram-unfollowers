@@ -130,3 +130,30 @@ export const TableIcon = () => (
     <path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" />
   </Line>
 );
+
+// Pending requests: cancel a request and send it again.
+export const RecycleIcon = () => (
+  <Line>
+    <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" />
+    <path d="M4 4v4h4" />
+    <path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" />
+    <path d="M20 20v-4h-4" />
+  </Line>
+);
+
+// Pending requests: a request that is waiting (clock).
+export const ClockIcon = () => (
+  <Line>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Line>
+);
+
+// Pending requests: load the export file.
+export const FileUploadIcon = () => (
+  <Line>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <path d="M12 17v-6M9.5 13.5L12 11l2.5 2.5" />
+  </Line>
+);

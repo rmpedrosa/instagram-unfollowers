@@ -9,6 +9,7 @@ import { ThemePreference } from "../utils/theme";
 import { SegmentedControl } from "./SegmentedControl";
 import { TagStore } from "../model/tags";
 import { exportBackup, mergeBackup } from "../utils/backup";
+import { saveCancelWhitelist } from "../utils/cancel-requests";
 import { useFocusTrap } from "../utils/a11y";
 
 interface SettingMenuProps {
@@ -89,7 +90,12 @@ export const SettingMenu = ({
         const merged = mergeBackup(String(reader.result), whitelistedUsers, tagStore);
         onWhitelistUpdate(merged.whitelist);
         onTagStoreChange(merged.tags);
-        setBackupMessage({ error: false, text: t(lang, "backupImported", merged.addedAccounts, merged.tagCount) });
+        saveCancelWhitelist(merged.cancelWhitelist);
+        const imported = t(lang, "backupImported", merged.addedAccounts, merged.tagCount);
+        setBackupMessage({
+          error: false,
+          text: merged.addedCancelAccounts > 0 ? `${imported} ${t(lang, "backupImportedCancel", merged.addedCancelAccounts)}` : imported,
+        });
       } catch (error) {
         setBackupMessage({ error: true, text: t(lang, "backupInvalid") });
       }

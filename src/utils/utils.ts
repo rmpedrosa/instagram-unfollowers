@@ -304,7 +304,7 @@ function getWwwClaim(): string {
   return wwwClaim;
 }
 
-function rememberWwwClaim(response: Response): void {
+export function rememberWwwClaim(response: Response): void {
   const claim = response.headers.get('x-ig-set-www-claim');
   if (claim) {
     wwwClaim = claim;
@@ -401,7 +401,7 @@ export function jazoest(fbDtsg: string): string {
   return `2${sum}`;
 }
 
-function findFriendshipStatus(node: any): any {
+export function findFriendshipStatus(node: any): any {
   if (node === null || typeof node !== 'object') {
     return undefined;
   }

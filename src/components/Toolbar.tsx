@@ -52,6 +52,11 @@ export const Toolbar = ({
 
   const [settingMenu, setSettingMenu] = useState(false);
 
+  // Pending Requests renders its own header (same as upstream).
+  if (state.status === "cancelling") {
+    return null;
+  }
+
   // Exports cover exactly what the list shows: current tab, filters and search.
   const displayedUsers = (): readonly UserNode[] =>
     state.status === "scanning"
