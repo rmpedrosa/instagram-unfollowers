@@ -11,7 +11,7 @@ Basado en [davidarroyo1234/InstagramUnfollowers](https://github.com/davidarroyo1
 ## Uso
 
 1. Abre `public/index.html` en Chrome.
-2. Arrastra el botón **Bookmarklet** a la barra de marcadores (si ya tenías uno, bórralo antes).
+2. Arrastra el botón azul **Instagram Unfollowers** a la barra de marcadores (si ya tenías uno, bórralo antes). La página también explica cómo usarla sin marcador.
 3. En instagram.com, con tu cuenta iniciada, pulsa el marcador.
 
 Después de cambiar el código: `npm run build` y repite los pasos.
