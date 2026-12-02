@@ -4,3 +4,10 @@ dist/
 .idea/
 .DS_Store
 bun.lockb
+
+# Data exported or downloaded from Instagram: never commit it
+instagram-unfollowers-copia-*.json
+instagram-whitelist-*.json
+instagram_unfollowers.json
+instagram_unfollowers.csv
+pending_follow_requests*.json
