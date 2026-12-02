@@ -165,3 +165,16 @@ Instagram there:
 | `?preview=pending` | Pending requests with sample answers |
 | `&n=2000` | Adds that many generated accounts |
 | `&check=mixed` | The connection check in Settings shows a limit and a change |
+
+## Screenshots
+
+`assets/resultados.png`, `assets/solicitudes-pendientes.png` and `assets/conexion.png` are shown in the README. They come from the local preview, with sample accounts: never take them from a real account, they would show real usernames and pictures.
+
+Retake them when the screens they show change:
+
+1. `npm run build:preview` and serve the repository folder (see "Local preview").
+2. Open each page in Chrome at 1440 x 900 (DevTools > device toolbar > Responsive, 1440 x 900), language Spanish, dark theme:
+   - `resultados.png`: `public/preview.html?preview=scanning`
+   - `solicitudes-pendientes.png`: `public/preview.html?preview=pending`
+   - `conexion.png`: `public/preview.html?preview=scanning&check=mixed`, open Settings, press "Comprobar conexión con Instagram" and scroll to that section.
+3. DevTools > Ctrl + Shift + P > "Capture screenshot", and save over the file in `assets/`.

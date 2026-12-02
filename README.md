@@ -26,6 +26,22 @@ Propio de esta versión:
 - Comprobación de conexión con Instagram en Ajustes (solo lectura): dice qué pieza funciona y cuál ha dejado de funcionar.
 - Idiomas: inglés y español completos; turco parcial (lo que falta sale en inglés).
 
+## Capturas
+
+Hechas con el modo de vista previa y cuentas inventadas: ninguna sale de una cuenta real.
+
+Resultados del escaneo, con filtros a la izquierda y acciones sobre la selección abajo:
+
+![Resultados del escaneo](assets/resultados.png)
+
+Solicitudes de seguimiento pendientes:
+
+![Solicitudes pendientes](assets/solicitudes-pendientes.png)
+
+Comprobación de conexión con Instagram, en Ajustes. Aquí simula un fallo y un límite para que se vean los dos casos:
+
+![Comprobación de conexión con Instagram](assets/conexion.png)
+
 ## Uso
 
 La forma rápida, sin compilar nada:

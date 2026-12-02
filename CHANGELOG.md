@@ -26,7 +26,7 @@ Esta versión parte del commit `8dc78a6` del repo original (14 nov 2026). Los ca
 
 ### Quitado
 - Workflows de GitHub Actions del original (publicación en GitHub Pages y protección de `public/index.html`).
-- Capturas de `assets/`, que enseñaban la interfaz del original.
+- Capturas del original en `assets/`. Las sustituyen tres capturas de esta versión hechas con el modo de vista previa (`resultados.png`, `solicitudes-pendientes.png`, `conexion.png`).
 - Archivos sin uso heredados del original: `src/model/searching-props.ts` (vacío) y los iconos `UserCheckIcon` y `UserUncheckIcon`.
 
 ### Arreglado
