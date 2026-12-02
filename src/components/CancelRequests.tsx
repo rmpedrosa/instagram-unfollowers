@@ -23,7 +23,7 @@ import {
   saveCancelWhitelist,
 } from "../utils/cancel-requests";
 import { getBlockedUntil, loadWhitelist, setBlockedUntil, loadTimings } from "../utils/whitelist-manager";
-import { isLocalPreview, previewCancelApi } from "../utils/preview";
+import { isLocalPreview } from "../utils/preview-mode";
 import { useFocusTrap } from "../utils/a11y";
 import {
   BLOCKED_COOLDOWN_MS,
@@ -90,8 +90,10 @@ const STATUS_LABELS: Record<CancelStatus, TranslationKey> = {
 };
 
 // Instagram calls, swapped for sample answers in the local preview (?preview=pending).
-const api = isLocalPreview
-  ? previewCancelApi
+// The stand-ins are only in the development build (see utils/preview-mode.ts).
+const preview: typeof import("../utils/preview") | null = __PREVIEW__ ? require("../utils/preview") : null;
+const api = isLocalPreview && preview
+  ? preview.previewCancelApi
   : {
     fetchProfile,
     cancelFollowRequest,

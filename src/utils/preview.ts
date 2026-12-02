@@ -1,14 +1,10 @@
 // Local preview (localhost, ?preview=...): sample data and stand-ins for Instagram calls, so every
-// screen can be reviewed without an Instagram session. Nothing here runs on instagram.com.
+// screen can be reviewed without an Instagram session. Only in the development build
+// (__PREVIEW__, npm run build:preview); the production bundle drops it.
 import { CancelRequest } from "../model/cancel-request";
 import { CancelResult, ProfileResult, Relationship } from "./cancel-requests";
 import { sleep } from "./utils";
-
-const LOCAL_PREVIEW_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-
-export const isLocalPreview = LOCAL_PREVIEW_HOSTS.has(location.hostname);
-
-export const previewParam = (): string | null => (isLocalPreview ? new URLSearchParams(location.search).get("preview") : null);
+import { CHECK_ORDER, CheckId, CheckResult } from "./connection-check";
 
 const DAY = 24 * 60 * 60;
 const NOW = Math.floor(new Date("2026-11-20T12:00:00Z").getTime() / 1000);
@@ -59,3 +55,31 @@ export const previewCancelApi = {
     return true;
   },
 };
+
+// Sample run for the local preview (?preview=… on localhost): every check passes, except
+// with ?check=mixed, which shows a limit and a change.
+export async function runPreviewConnectionCheck(onResult: (result: CheckResult) => void, mixed: boolean): Promise<void> {
+  const sample: Record<CheckId, CheckResult> = {
+    session: { id: "session", status: "ok", detail: "cookies, fb_dtsg and lsd found, revision 1012345678" },
+    followers: { id: "followers", status: "ok", detail: "1 account(s) on the first page, next page available" },
+    following: mixed
+      ? { id: "following", status: "changed", detail: "following list: Instagram returned HTTP 200 (text/html) (not JSON)", snippet: "<!DOCTYPE html><html lang=\"en\" class=\"_9dls\">…" }
+      : { id: "following", status: "ok", detail: "1 account(s) on the first page, next page available" },
+    besties: mixed
+      ? { id: "besties", status: "limited", detail: "Close Friends list: Please wait a few minutes before you try again.", snippet: "{\"message\":\"Please wait a few minutes before you try again.\",\"status\":\"fail\"}" }
+      : { id: "besties", status: "ok", detail: "12 account(s)" },
+    bloksVersion: { id: "bloksVersion", status: "ok", detail: "version 3f1c9a77e0b2…" },
+    hiddenStory: { id: "hiddenStory", status: "ok", detail: "3 account(s)" },
+  };
+  let limited = false;
+  for (const id of CHECK_ORDER) {
+    if (limited) {
+      onResult({ id, status: "skipped", detail: "not run: Instagram is limiting this account" });
+      continue;
+    }
+    onResult({ id, status: "running", detail: "" });
+    await sleep(250);
+    onResult(sample[id]);
+    limited = sample[id].status === "limited";
+  }
+}

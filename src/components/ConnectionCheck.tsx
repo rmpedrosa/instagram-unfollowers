@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { Language, t, TranslationKey } from "../utils/i18n";
-import { CHECK_ORDER, CheckId, CheckResult, CheckStatus, connectionReport, runConnectionCheck, runPreviewConnectionCheck } from "../utils/connection-check";
-import { isLocalPreview } from "../utils/preview";
+import { CHECK_ORDER, CheckId, CheckResult, CheckStatus, connectionReport, runConnectionCheck } from "../utils/connection-check";
+import { isLocalPreview, previewParam } from "../utils/preview-mode";
+
+const preview: typeof import("../utils/preview") | null = __PREVIEW__ ? require("../utils/preview") : null;
 
 const CHECK_LABELS: Record<CheckId, TranslationKey> = {
   session: "checkSession",
@@ -19,6 +21,7 @@ const STATUS_LABELS: Record<CheckStatus, TranslationKey> = {
   skipped: "checkStatusSkipped",
   limited: "checkStatusLimited",
   changed: "checkStatusChanged",
+  incomplete: "checkStatusIncomplete",
   network: "checkStatusNetwork",
   session: "checkStatusSession",
 };
@@ -35,8 +38,8 @@ export const ConnectionCheck = ({ lang }: { readonly lang: Language }) => {
     setResults({});
     const onResult = (result: CheckResult) => setResults(current => ({ ...current, [result.id]: result }));
     try {
-      if (isLocalPreview) {
-        await runPreviewConnectionCheck(onResult, new URLSearchParams(location.search).get("check") === "mixed");
+      if (isLocalPreview && preview) {
+        await preview.runPreviewConnectionCheck(onResult, previewParam("check") === "mixed");
       } else {
         await runConnectionCheck(onResult);
       }
@@ -49,6 +52,7 @@ export const ConnectionCheck = ({ lang }: { readonly lang: Language }) => {
   const finished = !running && done.length === CHECK_ORDER.length;
   const anyLimited = done.some(r => r.status === "limited");
   const anyChanged = done.some(r => r.status === "changed");
+  const anyIncomplete = done.some(r => r.status === "incomplete");
 
   const copyReport = async () => {
     try {
@@ -82,8 +86,12 @@ export const ConnectionCheck = ({ lang }: { readonly lang: Language }) => {
         </ul>
       )}
       {finished && (
-        <p className={anyLimited || anyChanged ? "inline-msg is-error" : "inline-msg"} role="status">
-          {[anyLimited && t(lang, "checkSummaryLimited"), anyChanged && t(lang, "checkSummaryChanged")].filter(Boolean).join(" ") || t(lang, "checkSummaryOk")}
+        <p className={anyLimited || anyChanged || anyIncomplete ? "inline-msg is-error" : "inline-msg"} role="status">
+          {[
+            anyLimited && t(lang, "checkSummaryLimited"),
+            anyChanged && t(lang, "checkSummaryChanged"),
+            anyIncomplete && t(lang, "checkSummaryIncomplete"),
+          ].filter(Boolean).join(" ") || t(lang, "checkSummaryOk")}
         </p>
       )}
       <div className="wl-actions">

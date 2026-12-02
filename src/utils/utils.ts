@@ -16,7 +16,7 @@ import {
   WWW_CLAIM_RESPONSE_HEADER,
   WWW_CLAIM_STORAGE_KEY,
 } from "../constants/constants";
-import { parseFriendshipsPage, parseSessionTokens, parseUnfollowAnswer, WebSessionTokens } from "./parsers";
+import { checkAudienceListComplete, parseFriendshipsPage, parseSessionTokens, parseUnfollowAnswer, WebSessionTokens } from "./parsers";
 import { InstagramApiError } from "./instagram-errors";
 import { ScanningTab } from "../model/scanning-tab";
 import { FilterMode, ScanningFilter } from "../model/scanning-filter";
@@ -537,6 +537,8 @@ export interface FriendshipsPage {
   // at the very end of a list; both are checked when deciding to continue.
   readonly next_max_id?: string;
   readonly has_more?: boolean;
+  // Number of users in this page, as Instagram counts them (checked for Close Friends).
+  readonly page_size?: number;
 }
 
 // `userId` defaults to the logged-in viewer; pass another account's id to read
@@ -579,17 +581,26 @@ export async function fetchFriendshipsPageFromUrl(url: string, headers?: Record<
 export async function fetchCloseFriendsIndex(): Promise<FollowerIndex> {
   const index = createFollowerIndex();
   let maxId: string | undefined;
+  let total = 0;
+  let shortBy = 0;
   for (let page = 0; page < 20; page++) {
     const query = maxId === undefined ? '' : `?max_id=${encodeURIComponent(maxId)}`;
     const data = await fetchFriendshipsPageFromUrl(`${INSTAGRAM_ORIGIN}${BESTIES_PATH}${query}`);
-    for (const user of data.users ?? []) {
+    const users = data.users ?? [];
+    for (const user of users) {
       addFollowerToIndex(index, user);
+    }
+    total += users.length;
+    if (typeof data.page_size === 'number' && users.length < data.page_size) {
+      shortBy += data.page_size - users.length;
     }
     if (!data.next_max_id) {
       break;
     }
     maxId = data.next_max_id;
   }
+  // Empty or short: unknown, not "nobody" (see parsers.ts).
+  checkAudienceListComplete('besties', total, shortBy);
   return index;
 }
 

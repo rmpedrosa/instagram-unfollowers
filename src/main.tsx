@@ -6,7 +6,8 @@ import { Typename, UserNode } from "./model/user";
 import { Toast } from "./components/Toast";
 import { CancelRequests } from "./components/CancelRequests";
 import { CancelRequest } from "./model/cancel-request";
-import { previewCancelRequests } from "./utils/preview";
+// Sample data for ?preview=: only in the development build (see utils/preview-mode.ts).
+const preview: typeof import("./utils/preview") | null = __PREVIEW__ ? require("./utils/preview") : null;
 import { isInstagramError, logInstagramError } from "./utils/instagram-errors";
 import {
   DEFAULT_TIME_BETWEEN_SEARCH_CYCLES,
@@ -60,7 +61,8 @@ import { applyTheme, loadThemePreference, saveThemePreference, ThemePreference, 
 
 const LOCAL_PREVIEW_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const MAX_CONSECUTIVE_UNFOLLOW_FAILURES = 3;
-const isLocalPreview = LOCAL_PREVIEW_HOSTS.has(location.hostname);
+// Development build only (__PREVIEW__): the production bookmarklet never enters preview mode.
+const isLocalPreview = __PREVIEW__ && LOCAL_PREVIEW_HOSTS.has(location.hostname);
 
 const _avatarUrl = (seed: string): string =>
   `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(seed)}&backgroundColor=0f172a,1f2937,312e81&fontFamily=Verdana`;
@@ -180,7 +182,7 @@ function App() {
           followersIncluded: true,
         } as State
         : isLocalPreview && new URLSearchParams(location.search).get("preview") === "pending"
-        ? { status: "cancelling", requests: previewCancelRequests() } as State
+        ? { status: "cancelling", requests: preview?.previewCancelRequests() ?? [] } as State
         : { status: "initial" as const }
     ),
   });

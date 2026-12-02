@@ -114,6 +114,9 @@ export const BLOKS_ERROR_PATTERN = /^\{"__ar":1,"error":/;
 // "hidden-story list". Recapture: Settings > Hide story from, Network, filter "wbloks",
 // Response of the hide_story_from_screen_v2 request; search it for "user_id".
 export const BLOKS_HIDDEN_STORY_MARKER = "hide_story_from";
+// Key header that opens each account of the list; used to notice when the entry pattern
+// reads fewer accounts than the list has (then the list counts as unknown, not as shorter).
+export const BLOKS_HIDDEN_STORY_LIST_HEADER = /"user_id",\s?"username",\s?"name"/;
 export const BLOKS_HIDDEN_STORY_ENTRY_PATTERN = /"user_id",\s?"username"[^)]*\),\s?\([a-z0-9]{2,5},\s?\([a-z0-9]{2,5},\s?(\d{3,})\),\s?"([^"]{1,40})"/;
 
 // "Instagram is limiting me" as opposed to "Instagram changed something": HTTP 429, or one of

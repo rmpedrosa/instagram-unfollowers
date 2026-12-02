@@ -11,5 +11,5 @@
     "rootDir": "..",
     "noEmitOnError": true
   },
-  "include": ["./*.test.ts"]
+  "include": ["./*.test.ts", "../src/globals.d.ts"]
 }

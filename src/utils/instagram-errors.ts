@@ -5,6 +5,9 @@
 // - "changed": the answer does not look like what this tool expects (404, an HTML page instead
 //   of JSON, a field or pattern missing). Waiting does not fix it; something in
 //   constants/constants.ts has to be recaptured (see MAINTENANCE.md).
+// - "incomplete": the answer looks right but its list is empty or shorter than it says. Used for
+//   Close Friends and hidden story, where an empty read would make the filters claim "nobody"
+//   instead of "unknown"; the scan then leaves those flags unknown.
 // "network" (no answer at all) and "session" (logged out, missing cookie) are kept apart too.
 
 export type InstagramPiece =
@@ -17,7 +20,7 @@ export type InstagramPiece =
   | "hiddenStory"
   | "audienceChange";
 
-export type InstagramFailure = "limited" | "changed" | "network" | "session";
+export type InstagramFailure = "limited" | "changed" | "incomplete" | "network" | "session";
 
 // English names for logs and the copied report (the UI uses i18n).
 export const INSTAGRAM_PIECE_NAMES: Record<InstagramPiece, string> = {
@@ -100,7 +103,9 @@ export function logInstagramError(error: unknown, context = ""): void {
       ? "Instagram is limiting requests"
       : error.failure === "changed"
         ? "Instagram changed something"
-        : error.failure === "session"
+        : error.failure === "incomplete"
+          ? "Incomplete list, treated as unknown"
+          : error.failure === "session"
           ? "Instagram session problem"
           : "Network error";
     console.error(`${prefix}[${kind}] ${error.message}${error.snippet ? `\nAnswer started with: ${error.snippet}` : ""}`);

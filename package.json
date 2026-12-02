@@ -5,7 +5,8 @@
     "build-prod": "npm run build && webpack serve --mode production",
     "update-index": "node scripts/update-index.js public/index.html dist/dist.js",
     "build": "npm run webpack-build && npm run update-index",
-    "test:parsers": "tsc -p tests/tsconfig.json && node --test .test-build/tests/parsers.test.js"
+    "test:parsers": "tsc -p tests/tsconfig.json && node --test .test-build/tests/parsers.test.js",
+    "build:preview": "webpack --mode development"
   },
   "babel": {
     "plugins": [

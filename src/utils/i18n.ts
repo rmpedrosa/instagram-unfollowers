@@ -312,9 +312,11 @@ export const translations = {
     checkStatusSkipped: "Not checked",
     checkStatusLimited: "Limited",
     checkStatusChanged: "Changed",
+    checkStatusIncomplete: "Incomplete",
     checkStatusNetwork: "No answer",
     checkStatusSession: "Not logged in",
     checkSummaryOk: "Everything answers as expected.",
+    checkSummaryIncomplete: "What is marked Incomplete came back empty or shorter than Instagram says, so it counts as unknown: its filter stays off after a scan. If you really have nobody there, that is expected.",
     checkSummaryLimited: "Instagram is limiting this account: what is marked Limited fixes itself if you wait a while before scanning or unfollowing.",
     checkSummaryChanged: "Instagram answered something unexpected in the parts marked Changed. Copy the report: MAINTENANCE.md says what to recapture.",
     // Pending requests, this fork's screen (not in upstream)
@@ -747,9 +749,11 @@ export const translations = {
     checkStatusSkipped: "Sin comprobar",
     checkStatusLimited: "Limitado",
     checkStatusChanged: "Ha cambiado",
+    checkStatusIncomplete: "Incompleto",
     checkStatusNetwork: "Sin respuesta",
     checkStatusSession: "Sin sesión",
     checkSummaryOk: "Todo responde como se espera.",
+    checkSummaryIncomplete: "Lo marcado como Incompleto llegó vacío o más corto de lo que dice Instagram, así que cuenta como desconocido: su filtro queda desactivado tras escanear. Si de verdad no tienes a nadie ahí, es lo esperado.",
     checkSummaryLimited: "Instagram está limitando esta cuenta: lo marcado como Limitado se arregla solo si esperas un rato antes de escanear o dejar de seguir.",
     checkSummaryChanged: "Instagram respondió algo inesperado en lo marcado como Ha cambiado. Copia el informe: MAINTENANCE.md explica qué hay que volver a capturar.",
     // Solicitudes pendientes, pantalla propia de este fork (no está en upstream)

@@ -6,6 +6,7 @@ import type { FollowerIndex, FriendshipsPage } from "./utils";
 import {
   BLOKS_ERROR_PATTERN,
   BLOKS_HIDDEN_STORY_ENTRY_PATTERN,
+  BLOKS_HIDDEN_STORY_LIST_HEADER,
   BLOKS_HIDDEN_STORY_MARKER,
   BLOKS_VERSION_HTML_PATTERN,
   CLIENT_REVISION_HTML_PATTERN,
@@ -15,7 +16,7 @@ import {
   LIMIT_TEXT_PATTERN,
   LSD_HTML_PATTERN,
 } from "../constants/constants";
-import { BloksError, InstagramApiError, InstagramPiece, snippetOf } from "./instagram-errors";
+import { BloksError, InstagramApiError, InstagramError, InstagramPiece, snippetOf } from "./instagram-errors";
 
 // What a fetch Response carries that the parsers need; tests build it by hand.
 export interface RawAnswer {
@@ -121,11 +122,36 @@ export function parseHiddenStoryScreen(json: string): FollowerIndex {
   const usernames = new Set<string>();
   const entry = new RegExp(BLOKS_HIDDEN_STORY_ENTRY_PATTERN.source, "g");
   let match: RegExpExecArray | null;
+  let matched = 0;
   while ((match = entry.exec(layout)) !== null) {
+    matched++;
     ids.add(match[1]);
     usernames.add(match[2].toLowerCase());
   }
+  // Every account in the list starts with the same key header; if the pattern read fewer
+  // accounts than there are headers, part of the list was missed.
+  const headers = (layout.match(new RegExp(BLOKS_HIDDEN_STORY_LIST_HEADER.source, "g")) ?? []).length;
+  if (matched === 0 || matched < headers) {
+    throw new InstagramError(
+      "hiddenStory",
+      "incomplete",
+      matched === 0 ? "no accounts read from the list; treated as unknown" : `read ${matched} of ${headers} accounts; treated as unknown`,
+      undefined,
+      snippetOf(json),
+    );
+  }
   return { ids, usernames };
+}
+
+// Close Friends: an empty list, or a page with fewer users than its own page_size, means the
+// read cannot be trusted. Throws so the caller keeps the flags unknown.
+export function checkAudienceListComplete(piece: InstagramPiece, total: number, pageShortBy: number): void {
+  if (total === 0) {
+    throw new InstagramError(piece, "incomplete", "the list came back empty; treated as unknown");
+  }
+  if (pageShortBy > 0) {
+    throw new InstagramError(piece, "incomplete", `${pageShortBy} account(s) fewer than the answer's page_size; treated as unknown`);
+  }
 }
 
 export type UnfollowAnswer =

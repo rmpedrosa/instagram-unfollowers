@@ -12,15 +12,20 @@ two ways, and the fix is different for each:
   read again from instagram.com and updated.
 
 The code keeps the two apart everywhere: `InstagramError.failure` is `"limited"` or
-`"changed"` (also `"network"` and `"session"`), each error names the piece that failed
+`"changed"` (also `"incomplete"`, `"network"` and `"session"`), each error names the piece that failed
 (`followers list`, `Bloks version`, `hidden-story list`…) and the console line includes the
 start of Instagram's answer.
+
+A third case is specific to Close Friends and hidden story: **the list came back empty or
+shorter than the answer says** (`"incomplete"`). The scan then leaves those flags *unknown*
+and their filters stay off, instead of claiming that nobody is a Close Friend. If you really
+have nobody in one of those lists, that is expected; otherwise treat it like "changed".
 
 ## When something stops working
 
 1. Open the tool on instagram.com, go to **Settings > Check connection with Instagram** and run
    it. It is read-only: it reads one page of each list and the settings screen, nothing else.
-   Each line says *OK*, *Limited*, *Changed*, *No answer* or *Not logged in*.
+   Each line says *OK*, *Limited*, *Changed*, *Incomplete*, *No answer* or *Not logged in*.
 2. If anything says **Limited**, stop and come back later. Nothing to fix.
 3. If something says **Changed**, press **Copy report**. It names the piece and has the start of
    Instagram's answer (never your session tokens). Find that piece in the table below.
@@ -31,7 +36,8 @@ start of Instagram's answer.
 5. Update the constant. If the shape of the answer changed, save the new answer, anonymized, in
    `tests/fixtures` (see its README) and run `npm run test:parsers`: the failing test points
    at the parser to adjust in `src/utils/parsers.ts`.
-6. `npm run build`, then run the connection check again on instagram.com.
+6. `npm run build`, copy the new bookmarklet (see "Builds" below) and run the connection check
+   again on instagram.com.
 
 The console (F12 > Console) also has one line per failure, starting with
 `[Instagram changed something]` or `[Instagram is limiting requests]`.
@@ -51,7 +57,7 @@ Parsing of the answers is in `src/utils/parsers.ts` (pure functions, tested in
 | Unfollow | `unfollowPath`, `UNFOLLOW_CONTAINER_MODULE`, `UNFOLLOW_NAV_CHAIN` | unfollow queue | Every account ends as failed (404 or HTML body) | Unfollow someone from their profile; filter `destroy`; Payload tab |
 | Settings screens (Bloks) | `BLOKS_FETCH_PATH`, `BLOKS_FORM_FIELDS`, `BLOKS_VERSION_MODULE`, `BLOKS_VERSION_HTML_PATTERN`, `BLOKS_ERROR_PATTERN` | Close Friends and hidden-story changes and reads | "not a Bloks answer", "missing Bloks version", Bloks error | Settings > Close Friends, tick someone; filter `wbloks`: path, `appid`, `type`, `__bkv`, Payload fields. Console: `require("WebBloksVersioningID").versioningID`. `__user` must stay `"0"` |
 | Close Friends / hidden-story change | `BLOKS_CLOSE_FRIEND_ACTION`, `BLOKS_HIDE_STORY_ACTION` | audience menu | Changes fail and nothing changes on Instagram | The `appid` and the Payload `params` of the request sent when you tick/untick someone in Settings > Close Friends and Settings > Hide story from |
-| Hidden story | `BLOKS_HIDE_STORY_SCREEN`, `BLOKS_HIDDEN_STORY_MARKER`, `BLOKS_HIDDEN_STORY_ENTRY_PATTERN` | scan, hidden-story filter | Hidden-story filter disabled; check says "hidden-story list … came back without its list", or 0 accounts when you know there are some | Settings > Hide story from; filter `wbloks`; Response of the `hide_story_from_screen_v2` request; search it for `"user_id"`. The function names around the values (`dkc`, `eud`, `ety`…) change every release; the pattern does not rely on them |
+| Hidden story | `BLOKS_HIDE_STORY_SCREEN`, `BLOKS_HIDDEN_STORY_MARKER`, `BLOKS_HIDDEN_STORY_LIST_HEADER`, `BLOKS_HIDDEN_STORY_ENTRY_PATTERN` | scan, hidden-story filter | Hidden-story filter disabled; check says "hidden-story list … came back without its list", or 0 accounts when you know there are some | Settings > Hide story from; filter `wbloks`; Response of the `hide_story_from_screen_v2` request; search it for `"user_id"`. The function names around the values (`dkc`, `eud`, `ety`…) change every release; the pattern does not rely on them |
 | Limit detection | `LIMIT_HTTP_STATUS`, `LIMIT_TEXT_PATTERN` | every answer | A block reported as "Changed" (or the other way round) | When Instagram blocks something, copy the Response body; add the new wording to the pattern |
 | No profile picture | `WITHOUT_PROFILE_PICTURE_URL_IDS` | "Without picture" filter | Accounts without a photo count as having one | `profile_pic_url` of an account with no photo |
 
@@ -76,7 +82,16 @@ If one of the shared values changes, change it in both places, or wait for upstr
 ## Porting a fix from upstream
 
 Upstream is <https://github.com/davidarroyo1234/InstagramUnfollowers>; this fork started at
-8dc78a6. The layout and names follow upstream on purpose so its commits still apply:
+8dc78a6 (#377). Branches in this repository:
+
+- `master`: a clean copy of upstream's master. Never commit to it; it only moves forward from
+  `upstream/master`.
+- `main`: this fork (default branch).
+
+Remotes: `upstream` is davidarroyo1234/InstagramUnfollowers (fetch only, never push there or
+open PRs), `origin` is this private repository.
+
+The layout and names follow upstream on purpose so its commits still apply:
 
 - Upstream logic that this fork did not rewrite stays in the same file and under the same
   names: `utils/utils.ts`, `utils/cancel-requests.ts`, `model/*`, the scan and unfollow loops in
@@ -89,9 +104,20 @@ Upstream is <https://github.com/davidarroyo1234/InstagramUnfollowers>; this fork
 
 Steps:
 
-1. `git fetch upstream` and read the commit: `git show <sha> --stat`, then each file's diff.
-2. Create or use a branch (`upstream-sync`). Port one upstream commit per commit, in upstream's
-   order, with the upstream number in the message ("Port upstream #379: …").
+1. Update the clean copy and see what is new:
+   ```
+   git fetch upstream
+   git switch master
+   git merge --ff-only upstream/master
+   git push origin master
+   git log --oneline <last ported sha>..master
+   ```
+   If `--ff-only` refuses, something was committed to `master` by mistake: do not force it,
+   find out what first.
+2. `git switch main`, then read each new commit: `git show <sha> --stat`, then each file's
+   diff. Port one upstream commit per commit (or a few), in upstream's order, with the upstream
+   number in the message ("Port upstream #379: …"). Never merge `master` into `main`: the
+   markup and styles differ too much, port by hand.
 3. For each change, check whether this fork already solves it another way (search for the
    symptom, not just the code). If it does, skip it and say so in the commit message.
 4. Logic: apply it as upstream wrote it. `cancel-requests.ts` and `model/cancel-request.ts`
@@ -109,14 +135,27 @@ Steps:
    src/constants`. Anything the user makes by hand belongs in the single backup
    (`utils/backup.ts`): add it as an optional field so old backups still import.
 9. Check: `npx tsc --noEmit -p .`, `npm run build`, `npm run test:parsers`, and the local
-   preview (`public/preview.html` on localhost with `?preview=scanning`, `scan-error`,
-   `loading`, `pending`, `n=2000`). ESLint reports a large number of quote-style errors that
-   upstream has too; only look at the other rules.
+   preview (see below). ESLint reports a large number of quote-style errors that upstream has
+   too; only look at the other rules. Then `git push origin main`.
+
+## Builds
+
+- `npm run build`: the production bundle, `dist/dist.js`, and `public/index.html` updated with
+  it. The bookmarklet is `javascript:` plus the URL-encoded `(function(){<dist.js>})()`:
+  ```
+  node -e "const fs=require('fs');fs.writeFileSync('bookmarklet.txt','javascript:'+encodeURIComponent('(function(){'+fs.readFileSync('dist/dist.js','utf8')+'})()'))"
+  ```
+  `bookmarklet.txt` is in `.gitignore`. This build has no preview mode and no sample data
+  (`__PREVIEW__` is false; webpack drops `utils/preview.ts`).
+- `npm run build:preview`: development bundle in `dist-preview/`, with the `?preview=` mode.
+  Only for the local preview page.
+- `npm run test:parsers`: parser tests (node:test, no framework).
 
 ## Local preview
 
-Serve the repository folder (`python3 -m http.server`) and open `public/preview.html` on
-localhost. Nothing calls Instagram there:
+`npm run build:preview`, serve the repository folder (`python3 -m http.server`, or
+`npx http-server`) and open `http://localhost:8000/public/preview.html`. Nothing calls
+Instagram there:
 
 | Parameter | Shows |
 |---|---|

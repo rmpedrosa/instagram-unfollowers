@@ -3270,3 +3270,8 @@ html[data-iu-theme] .iu .tag.check-status {
     color: var(--danger);
   }
 }
+
+html[data-iu-theme] .iu .tag.check-status.is-incomplete {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: color-mix(in srgb, var(--warning) 68%, var(--text));
+}

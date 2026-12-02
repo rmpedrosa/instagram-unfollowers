@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   isLimitAnswer,
+  checkAudienceListComplete,
   parseBloksAnswer,
   parseBloksVersion,
   parseFriendshipsPage,
@@ -16,7 +17,7 @@ import {
   RawAnswer,
   stripJsonPrefix,
 } from "../src/utils/parsers";
-import { BloksError, InstagramApiError } from "../src/utils/instagram-errors";
+import { BloksError, InstagramApiError, InstagramError } from "../src/utils/instagram-errors";
 
 // Compiled to .test-build/tests, so fixtures are two levels up from here.
 const fixture = (name: string): string => readFileSync(join(__dirname, "..", "..", "tests", "fixtures", name), "utf8");
@@ -142,4 +143,23 @@ test("unfollow answers", () => {
 test("JSON guard prefix", () => {
   assert.equal(stripJsonPrefix('for (;;);{"a":1}'), '{"a":1}');
   assert.equal(stripJsonPrefix('{"a":1}'), '{"a":1}');
+});
+
+test("hidden-story list that reads empty or partly is unknown, not 'nobody'", () => {
+  const isIncomplete = (error: unknown) => error instanceof InstagramError && error.failure === "incomplete" && error.piece === "hiddenStory";
+  const text = parseBloksAnswer(json(fixture("hidden-story-screen.txt")), "hiddenStory");
+  // The list is there but no entry matches (values renamed by Instagram, say).
+  assert.throws(() => parseHiddenStoryScreen(text.replace(/\(eud, \d+\)|\(ety, \d+\)/g, "(eud, x)")), isIncomplete);
+  // One of the three entries no longer matches: two read out of three is not trusted either.
+  assert.throws(() => parseHiddenStoryScreen(text.replace("(eud, 70000002222)", "(eud, \\\"x\\\")")), isIncomplete);
+});
+
+test("Close Friends list that is empty or short is unknown", () => {
+  const isIncomplete = (error: unknown) => error instanceof InstagramError && error.failure === "incomplete" && error.piece === "besties";
+  assert.throws(() => checkAudienceListComplete("besties", 0, 0), isIncomplete);
+  assert.throws(() => checkAudienceListComplete("besties", 2, 130), isIncomplete);
+  assert.doesNotThrow(() => checkAudienceListComplete("besties", 2, 0));
+  // The saved page is complete: page_size matches the users it carries once trimmed to them.
+  const page = parseFriendshipsPage(json(fixture("besties-page.json"), { url: BESTIES_URL }));
+  assert.equal(page.users?.length, 2);
 });

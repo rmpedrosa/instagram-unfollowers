@@ -108,34 +108,6 @@ export async function runConnectionCheck(onResult: (result: CheckResult) => void
   }
 }
 
-// Sample run for the local preview (?preview=… on localhost): every check passes, except
-// with ?check=mixed, which shows a limit and a change.
-export async function runPreviewConnectionCheck(onResult: (result: CheckResult) => void, mixed: boolean): Promise<void> {
-  const sample: Record<CheckId, CheckResult> = {
-    session: { id: "session", status: "ok", detail: "cookies, fb_dtsg and lsd found, revision 1012345678" },
-    followers: { id: "followers", status: "ok", detail: "1 account(s) on the first page, next page available" },
-    following: mixed
-      ? { id: "following", status: "changed", detail: "following list: Instagram returned HTTP 200 (text/html) (not JSON)", snippet: "<!DOCTYPE html><html lang=\"en\" class=\"_9dls\">…" }
-      : { id: "following", status: "ok", detail: "1 account(s) on the first page, next page available" },
-    besties: mixed
-      ? { id: "besties", status: "limited", detail: "Close Friends list: Please wait a few minutes before you try again.", snippet: "{\"message\":\"Please wait a few minutes before you try again.\",\"status\":\"fail\"}" }
-      : { id: "besties", status: "ok", detail: "12 account(s)" },
-    bloksVersion: { id: "bloksVersion", status: "ok", detail: "version 3f1c9a77e0b2…" },
-    hiddenStory: { id: "hiddenStory", status: "ok", detail: "3 account(s)" },
-  };
-  let limited = false;
-  for (const id of CHECK_ORDER) {
-    if (limited) {
-      onResult({ id, status: "skipped", detail: "not run: Instagram is limiting this account" });
-      continue;
-    }
-    onResult({ id, status: "running", detail: "" });
-    await sleep(250);
-    onResult(sample[id]);
-    limited = sample[id].status === "limited";
-  }
-}
-
 // Plain-text report to paste in an issue or a chat: one line per check, with the start of
 // Instagram's answer when something failed. Session tokens are never included.
 export function connectionReport(results: readonly CheckResult[]): string {
