@@ -1,6 +1,35 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## Versión personal - 2 dic 2026
+
+Esta versión parte del commit `8dc78a6` del repo original (14 nov 2026). Los cambios commit a commit están en el historial de `main`; lo que hace la herramienta está en el `README.md`.
+
+### Añadido
+- Mejores amigos y ocultar historia: lectura de ambas listas, filtros y cambios en bloque con confirmación y comprobación posterior.
+- Etiquetas con color, incluidas las etiquetas protegidas que cuentan como whitelist.
+- Copia de seguridad única (whitelist, etiquetas y whitelist de solicitudes pendientes) que se fusiona al importar.
+- Cola de unfollow con estado por cuenta, botón de parar, parada tras 3 fallos seguidos y estimación de duración.
+- Filtros por verificada, privada, foto y mutuos; orden por seguimiento más reciente o más antiguo.
+- Tema claro, oscuro o del sistema.
+- Comprobación de conexión con Instagram en Ajustes (solo lectura).
+- `MAINTENANCE.md`, valores de Instagram centralizados en `src/constants/constants.ts`, funciones de lectura de respuestas en `src/utils/parsers.ts` y tests en `tests/`.
+- Modo de vista previa (`public/preview.html?preview=…`), solo en la build de desarrollo.
+
+### Traído del original
+- #379: arreglos de escaneo, unfollow y whitelist.
+- #302 y #381: gestión de solicitudes de seguimiento pendientes.
+- #368: turco (parcial; lo que falta sale en inglés).
+
+### Cambiado
+- Interfaz rehecha (pestañas, hojas modales, tema). Ya no se usan los estilos del original (`_helpers.scss`, `_ux_improvements.scss`).
+- Si Instagram devuelve vacía o incompleta la lista de mejores amigos o de historia oculta, se marca como "desconocido" en vez de "nadie".
+
+### Quitado
+- Workflows de GitHub Actions del original (publicación en GitHub Pages y protección de `public/index.html`).
+
+---
+
+Las entradas siguientes son del repo original ([davidarroyo1234/InstagramUnfollowers](https://github.com/davidarroyo1234/InstagramUnfollowers)) y llegan hasta abril de 2026. Los cambios del original entre esa fecha y `8dc78a6` no se anotaron aquí; están en el historial de `master`.
 
 ## [1.2.0] - 2026-04-04
 
