@@ -165,6 +165,7 @@ export const SettingMenu = ({
               >
                 <option value="es">Español</option>
                 <option value="en">English</option>
+                <option value="tr">Türkçe</option>
               </select>
             </div>
             <SegmentedControl
