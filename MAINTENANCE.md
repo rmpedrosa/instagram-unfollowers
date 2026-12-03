@@ -150,6 +150,10 @@ Steps:
 - `npm run build:preview`: development bundle in `dist-preview/`, with the `?preview=` mode.
   Only for the local preview page.
 - `npm run test:parsers`: parser tests (node:test, no framework).
+- GitHub Pages: `.github/workflows/pages.yaml` runs on every push to `main`: `npm ci`, the
+  parser tests, `npm run build`, and publishes only `public/index.html` to
+  <https://rmpedrosa.github.io/instagram-unfollowers/>. If the tests fail, nothing is published
+  and the old page stays up. Check it in the repository's Actions tab.
 
 ## Local preview
 

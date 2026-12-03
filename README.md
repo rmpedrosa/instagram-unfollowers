@@ -10,11 +10,11 @@ Basado en [davidarroyo1234/InstagramUnfollowers](https://github.com/davidarroyo1
 
 ## Uso
 
-1. Abre `public/index.html` en Chrome.
+1. Abre <https://rmpedrosa.github.io/instagram-unfollowers/> en Chrome (o `public/index.html` desde tu copia local).
 2. Arrastra el botón azul **Instagram Unfollowers** a la barra de marcadores (si ya tenías uno, bórralo antes). La página también explica cómo usarla sin marcador.
 3. En instagram.com, con tu cuenta iniciada, pulsa el marcador.
 
-Después de cambiar el código: `npm run build` y repite los pasos.
+La página se publica sola con cada push a `main`, con el código ya compilado. Si cambias el código, espera a que termine la acción "Publish install page" en GitHub y repite los pasos 1 y 2.
 
 ## Desarrollo
 

@@ -14,6 +14,7 @@ Esta versión parte del commit `8dc78a6` del repo original (14 nov 2026). Los ca
 - Comprobación de conexión con Instagram en Ajustes (solo lectura).
 - `MAINTENANCE.md`, valores de Instagram centralizados en `src/constants/constants.ts`, funciones de lectura de respuestas en `src/utils/parsers.ts` y tests en `tests/`.
 - Modo de vista previa (`public/preview.html?preview=…`), solo en la build de desarrollo.
+- Página de instalación publicada en GitHub Pages (<https://rmpedrosa.github.io/instagram-unfollowers/>) con un workflow propio, `.github/workflows/pages.yaml`, que compila, pasa los tests y publica solo `index.html`.
 
 ### Traído del original
 - #379: arreglos de escaneo, unfollow y whitelist.
@@ -25,7 +26,7 @@ Esta versión parte del commit `8dc78a6` del repo original (14 nov 2026). Los ca
 - Si Instagram devuelve vacía o incompleta la lista de mejores amigos o de historia oculta, se marca como "desconocido" en vez de "nadie".
 
 ### Quitado
-- Workflows de GitHub Actions del original (publicación en GitHub Pages y protección de `public/index.html`).
+- Workflows de GitHub Actions del original (publicación en GitHub Pages y protección de `public/index.html`). El de Pages lo sustituye el workflow propio de arriba.
 - Capturas del original en `assets/`. Las sustituyen tres capturas de esta versión hechas con el modo de vista previa (`resultados.png`, `solicitudes-pendientes.png`, `conexion.png`).
 - Archivos sin uso heredados del original: `src/model/searching-props.ts` (vacío) y los iconos `UserCheckIcon` y `UserUncheckIcon`.
 
