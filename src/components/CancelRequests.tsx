@@ -234,7 +234,7 @@ const CancelSettings = ({ lang, values, cancelsBeforePause, ownWhitelistCount, o
           <div className="sheet-body">
             <section className="sheet-section">
               <h3>{t(lang, "settingsPacing")}</h3>
-              <p className="sheet-hint">{t(lang, "crSettingsWarning1")} {t(lang, "crSettingsWarning2")}</p>
+              <p className="sheet-hint">{t(lang, "crSettingsWarning1")}</p>
               {fields.map(field => (
                 <div className="field" key={field.key}>
                   <label htmlFor={`iu-cr-${field.key}`}>{field.label}</label>
@@ -1307,7 +1307,6 @@ export const CancelRequests = ({ state, setState, notify: toast, lang }: CancelR
               >
                 {scanBatchSize > 0 ? t(lang, "crScanNext", scanBatchSize) : t(lang, "crScanAll")}
               </button>
-              <p className="side-hint">{t(lang, "crScanHint", counts.unverified)}</p>
             </div>
 
             <button

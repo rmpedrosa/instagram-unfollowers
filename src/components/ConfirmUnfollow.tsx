@@ -108,7 +108,7 @@ export const ConfirmDialog = ({ title, users, notes, confirmLabel, danger = fals
             ))}
             {users.length > shown.length && <li className="confirm-more">{t(lang, "confirmMore", users.length - shown.length)}</li>}
           </ul>
-          {notes.map(note => (
+          {notes.filter(Boolean).map(note => (
             <p key={note} className="sheet-hint">{note}</p>
           ))}
         </div>

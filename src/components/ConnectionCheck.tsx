@@ -66,7 +66,6 @@ export const ConnectionCheck = ({ lang }: { readonly lang: Language }) => {
   return (
     <>
       <h3>{t(lang, "checkTitle")}</h3>
-      <p className="sheet-hint">{t(lang, "checkHint")}</p>
       {Object.keys(results).length > 0 && (
         <ul className="check-list" aria-live="polite">
           {CHECK_ORDER.map(id => {

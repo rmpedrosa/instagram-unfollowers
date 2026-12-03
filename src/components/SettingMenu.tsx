@@ -246,7 +246,6 @@ export const SettingMenu = ({
 
           <section className="sheet-section">
             <h3>{t(lang, "backupTitle")}</h3>
-            <p className="sheet-hint">{t(lang, "backupHint")}</p>
             {backupMessage && (
               <p className={backupMessage.error ? "inline-msg is-error" : "inline-msg"} role="status">{backupMessage.text}</p>
             )}

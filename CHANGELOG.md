@@ -24,6 +24,7 @@ Esta versión parte del commit `8dc78a6` del repo original (14 nov 2026). Los ca
 ### Cambiado
 - Interfaz rehecha (pestañas, hojas modales, tema). De los estilos del original solo quedan `_variables.scss` y partes de `_helpers.scss` y `_ux_improvements.scss`; los de la pantalla de solicitudes pendientes no se usan.
 - Si Instagram devuelve vacía o incompleta la lista de mejores amigos o de historia oculta, se marca como "desconocido" en vez de "nadie".
+- Textos de la interfaz y de la página de instalación recortados: fuera las explicaciones que no hacían falta.
 - Logo nuevo, un marcador partido en dos, en la app, la página de instalación (también como favicon) y el README. Los archivos están en `assets/logo-tema-claro.svg` y `assets/logo-tema-oscuro.svg`.
 
 ### Quitado

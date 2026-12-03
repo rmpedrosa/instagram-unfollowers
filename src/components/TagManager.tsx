@@ -155,7 +155,6 @@ export const TagManager = ({ tagStore, onChange, counts, onClose, lang }: TagMan
         </header>
         <div className="sheet-body">
           <section className="sheet-section">
-            <p className="sheet-hint">{t(lang, "tagsHint")}</p>
             <div className="tm-new">
               <input
                 className="ws-input"

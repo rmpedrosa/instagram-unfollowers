@@ -191,7 +191,6 @@ export const Unfollowing = ({ state, handleUnfollowFilter, onStop, onBack, lang 
                 >
                   {state.stopRequested ? t(lang, "queueStopping") : t(lang, "queueStop")}
                 </button>
-                <span className="queue-next">{t(lang, "queueStopHint")}</span>
               </>
             )}
           </div>
@@ -252,9 +251,7 @@ export const Unfollowing = ({ state, handleUnfollowFilter, onStop, onBack, lang 
                 </>
               )}
             />
-            <p className="pause-hint">
-              {nextUser ? t(lang, "pauseLongHint", nextUser.username) : t(lang, "pauseLongHintNoNext")}
-            </p>
+            {nextUser && <p className="pause-hint">{t(lang, "pauseLongHint", nextUser.username)}</p>}
           </div>
         )}
 

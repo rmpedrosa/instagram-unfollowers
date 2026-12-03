@@ -23,8 +23,8 @@ have nobody in one of those lists, that is expected; otherwise treat it like "ch
 
 ## When something stops working
 
-1. Open the tool on instagram.com, go to **Settings > Check connection with Instagram** and run
-   it. It is read-only: it reads one page of each list and the settings screen, nothing else.
+1. Open the tool on instagram.com, go to **Settings > Connection with Instagram** and press
+   **Check**. It is read-only: it reads one page of each list and the settings screen, nothing else.
    Each line says *OK*, *Limited*, *Changed*, *Incomplete*, *No answer* or *Not logged in*.
 2. If anything says **Limited**, stop and come back later. Nothing to fix.
 3. If something says **Changed**, press **Copy report**. It names the piece and has the start of
@@ -180,5 +180,5 @@ Retake them when the screens they show change:
 2. Open each page in Chrome at 1440 x 900 (DevTools > device toolbar > Responsive, 1440 x 900), language Spanish, dark theme:
    - `resultados.png`: `public/preview.html?preview=scanning`
    - `solicitudes-pendientes.png`: `public/preview.html?preview=pending`
-   - `conexion.png`: `public/preview.html?preview=scanning&check=mixed`, open Settings, press "Comprobar conexión con Instagram" and scroll to that section.
+   - `conexion.png`: `public/preview.html?preview=scanning&check=mixed`, open Settings, press "Comprobar" under "Conexión con Instagram" and scroll to that section.
 3. DevTools > Ctrl + Shift + P > "Capture screenshot", and save over the file in `assets/`.

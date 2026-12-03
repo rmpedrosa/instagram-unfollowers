@@ -90,7 +90,6 @@ export const WhitelistManager = ({ whitelistedUsers, onWhitelistUpdate, lang }: 
         <h3>{t(lang, "whitelistTitle")}</h3>
         <span className="wl-count">{t(lang, "whitelistCountLabel", whitelistedUsers.length)}</span>
       </div>
-      <p className="sheet-hint">{t(lang, "whitelistTip")}</p>
 
       {message && (
         <p className={message.type === "error" ? "inline-msg is-error" : "inline-msg"} role="status">

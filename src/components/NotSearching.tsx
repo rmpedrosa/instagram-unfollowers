@@ -53,7 +53,6 @@ export const NotSearching = ({ onScan, lang, cachedScan, onLoadCached, onLoadReq
     <section className="launch">
       <div className="launch-body">
         <h1 className="launch-title">{t(lang, "launchTitle")}</h1>
-        <p className="launch-lead">{t(lang, "launchDescription")}</p>
 
         {blockedMinutes > 0 && (
           <p className="launch-alert" role="status">
@@ -89,12 +88,6 @@ export const NotSearching = ({ onScan, lang, cachedScan, onLoadCached, onLoadReq
         )}
 
         {onLoadRequests && <PendingRequestsDropzone lang={lang} onLoadRequests={onLoadRequests} />}
-
-        <ul className="launch-notes">
-          <li>{t(lang, "launchNoteReadOnly")}</li>
-          <li>{t(lang, "launchNoteDuration")}</li>
-          <li>{t(lang, "launchNoteLocal")}</li>
-        </ul>
       </div>
     </section>
   );

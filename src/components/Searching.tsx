@@ -552,9 +552,7 @@ export const Searching = ({
               {tagStore.tags.length > 0 ? t(lang, "tagsManage") : t(lang, "tagsCreateFirst")}
             </button>
           </div>
-          {tagStore.tags.length === 0 ? (
-            <p className="side-hint">{t(lang, "tagsEmpty")}</p>
-          ) : (
+          {tagStore.tags.length === 0 ? null : (
             <div className="side-stack">
               <div className="tag-filter" role="group" aria-label={t(lang, "tagsSection")}>
                 {tagStore.tags.map(tag => (
