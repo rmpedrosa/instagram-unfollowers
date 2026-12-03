@@ -134,6 +134,77 @@
       margin: 24px 0 8px;
     }
 
+    /* Appears next to the bookmark when it is clicked instead of dragged. The arrow points up,
+       to where the bookmarks bar is. */
+    .callout {
+      --callout-line: color-mix(in oklch, var(--accent) 40%, transparent);
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      margin-left: 6px;
+      padding: 0 12px;
+      border: 1px solid var(--callout-line);
+      border-radius: 8px;
+      background: color-mix(in oklch, var(--accent) 12%, var(--surface));
+      color: var(--text);
+      font-size: 14px;
+      animation: callout-in 150ms ease-out;
+    }
+
+    /* Small tail pointing at the bookmark button. */
+    .callout::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: -6px;
+      width: 10px;
+      height: 10px;
+      border-bottom: 1px solid var(--callout-line);
+      border-left: 1px solid var(--callout-line);
+      background: inherit;
+      transform: translateY(-50%) rotate(45deg);
+    }
+
+    .callout[hidden] {
+      display: none;
+    }
+
+    .callout svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      color: var(--accent);
+    }
+
+    .callout.is-error {
+      --callout-line: color-mix(in oklch, var(--error) 45%, transparent);
+      background: color-mix(in oklch, var(--error) 10%, var(--surface));
+      color: var(--error);
+    }
+
+    @media (max-width: 480px) {
+      .callout {
+        margin-left: 0;
+      }
+
+      .callout::before {
+        display: none;
+      }
+    }
+
+    .callout.is-error svg {
+      display: none;
+    }
+
+    @keyframes callout-in {
+      from {
+        opacity: 0;
+        transform: translateX(-4px);
+      }
+    }
+
     .button {
       display: inline-flex;
       align-items: center;
@@ -254,6 +325,10 @@
       .button {
         transition: none;
       }
+
+      .callout {
+        animation: none;
+      }
     }
   </style>
 </head>
@@ -280,8 +355,13 @@
         </svg>
         Instagram Unfollowers
       </a>
+      <p id="install-status" class="callout" role="status" aria-live="polite" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 19V5M6 11l6-6 6 6" />
+        </svg>
+        <span id="install-status-text"></span>
+      </p>
     </div>
-    <p id="install-status" class="status" role="status" aria-live="polite"></p>
 
     <p class="hint">¿No ves la barra? <kbd id="bar-shortcut">Ctrl + Mayús + B</kbd>. Si tenías una versión anterior, bórrala antes.</p>
 
@@ -315,6 +395,8 @@
 
   const bookmarkletLink = document.getElementById("bookmarklet-link");
   const installStatus = document.getElementById("install-status");
+  const installStatusText = document.getElementById("install-status-text");
+  let installTimer;
   const copyButton = document.getElementById("copy-button");
   const copyStatus = document.getElementById("copy-status");
   const copyLabel = document.getElementById("copy-label");
@@ -325,6 +407,19 @@
     document.getElementById("console-shortcut").textContent = "⌘ + Opción + J";
   }
 
+  // Shows the callout next to the bookmark; a second click replays its entrance so it still reacts.
+  function showInstallCallout(text, isError) {
+    installStatusText.textContent = text;
+    installStatus.classList.toggle("is-error", isError);
+    installStatus.hidden = true;
+    void installStatus.offsetWidth;
+    installStatus.hidden = false;
+    clearTimeout(installTimer);
+    if (!isError) {
+      installTimer = setTimeout(() => { installStatus.hidden = true; }, 4000);
+    }
+  }
+
   const showStatus = (element, text, kind) => {
     element.textContent = text;
     element.className = "status" + (kind ? " is-" + kind : "");
@@ -333,13 +428,13 @@
   if (instagramScript) {
     bookmarkletLink.href = "javascript:" + encodeURIComponent(`(function(){${instagramScript}})()`);
   } else {
-    showStatus(installStatus, "Esta página no tiene el código todavía: ejecuta npm run build.", "error");
+    showInstallCallout("Esta página no tiene el código todavía: ejecuta npm run build.", true);
   }
 
   // Clicking here would run the tool on this page instead of on Instagram.
   bookmarkletLink.addEventListener("click", event => {
     event.preventDefault();
-    showStatus(installStatus, "Arrástralo a la barra de marcadores.", "");
+    showInstallCallout("Arrástralo hasta la barra de marcadores", false);
   });
 
   copyButton.addEventListener("click", async () => {
