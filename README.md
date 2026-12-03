@@ -32,4 +32,4 @@ Ajustes > Comprobar conexión con Instagram. "Limitado" es esperar; "Ha cambiado
 
 ## Licencia
 
-MIT. Original © 2023 David Arroyo. No afiliado a Instagram; automatizar acciones va contra sus condiciones de uso.
+MIT, la misma del original: © 2023 David Arroyo por el original y © 2026 rmpedrosa por esta versión (ver [LICENSE](LICENSE)). No afiliado a Instagram; automatizar acciones va contra sus condiciones de uso.
