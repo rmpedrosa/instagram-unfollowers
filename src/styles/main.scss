@@ -471,22 +471,9 @@ html .iu {
 }
 
 .iu .app-header .logo svg {
-    width: 2.5rem;
-    height: 2.5rem;
-    filter: drop-shadow(0 8px 18px rgba(224, 163, 58, 0.2));
-}
-
-.iu .app-header .logo svg circle:first-child {
-    fill: #e0a33a;
-}
-
-.iu .app-header .logo svg circle,
-.iu .app-header .logo svg ellipse {
-    fill: #151515;
-}
-
-.iu .app-header .logo svg rect {
-    fill: #62d6d0;
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
 }
 
 .iu .app-header .logo-text {
@@ -2147,22 +2134,6 @@ html[data-iu-theme] .iu .icon-button {
   }
 }
 
-html[data-iu-theme] .iu .app-header .logo svg circle:first-child {
-  fill: var(--text);
-}
-
-html[data-iu-theme] .iu .app-header .logo svg circle,
-html[data-iu-theme] .iu .app-header .logo svg ellipse {
-  fill: var(--bg);
-}
-
-html[data-iu-theme] .iu .app-header .logo svg rect {
-  fill: var(--accent);
-}
-
-html[data-iu-theme] .iu .app-header .logo svg {
-  filter: none;
-}
 
 html[data-iu-theme] .iu .progressbar {
   background: var(--bg-input);

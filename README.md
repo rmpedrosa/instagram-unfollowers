@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-tema-oscuro.svg">
+  <img src="assets/logo-tema-claro.svg" width="40" height="40" alt="">
+</picture>
+
 # Instagram Unfollowers (versión personal)
 
 Bookmarklet para instagram.com: escanea a quién sigues y quién te sigue, deja de seguir en bloque, cancela solicitudes pendientes y gestiona mejores amigos e historia oculta. Todo pasa entre tu navegador e Instagram.
