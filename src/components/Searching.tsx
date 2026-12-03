@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { assertUnreachable, DisplayContext, getMaxPage, getUsersForDisplay, isProtectedByTag, isSameAccount, isWithoutProfilePicture, sortUsers } from "../utils/utils";
 import { UNFOLLOWERS_PER_PAGE } from "../constants/constants";
 import { State } from "../model/state";
@@ -33,6 +34,9 @@ import { TagManager } from "./TagManager";
 import { ConfirmDialog, ConfirmUnfollow } from "./ConfirmUnfollow";
 import { Timings } from "../model/timings";
 import { AudienceList } from "../utils/audience";
+
+const AVATAR_PREVIEW_SIZE = 200;
+const AVATAR_PREVIEW_GAP = 8;
 
 export interface SearchingProps {
   state: State;
@@ -97,6 +101,8 @@ export const Searching = ({
   lang,
 }: SearchingProps) => {
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
+  // Enlarged photo shown while the pointer is over an avatar (mouse only).
+  const [avatarPreview, setAvatarPreview] = useState<{ url: string; top: number; left: number } | null>(null);
   // The unfollow button opens a confirmation dialog before the queue starts.
   const [confirmingUnfollow, setConfirmingUnfollow] = useState(false);
   // On narrow screens the filters fold into a toggle so the list is reachable without scrolling.
@@ -378,7 +384,17 @@ export const Searching = ({
           checked={isSelected}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => toggleUser(e.currentTarget.checked, user)}
         />
-        <img className="account-avatar" alt="" src={user.profile_pic_url} width={44} height={44} loading="lazy" decoding="async" />
+        <img
+          className="account-avatar"
+          alt=""
+          src={user.profile_pic_url}
+          width={44}
+          height={44}
+          loading="lazy"
+          decoding="async"
+          onMouseEnter={(e: React.MouseEvent<HTMLImageElement>) => showAvatarPreview(e.currentTarget, user)}
+          onMouseLeave={() => setAvatarPreview(null)}
+        />
         <span className="account-main">
           <span className="account-line">
             <a className="account-username" translate={false} target="_blank" href={`/${user.username}`} rel="noreferrer">
@@ -455,8 +471,25 @@ export const Searching = ({
     return list;
   }, []);
 
+  const showAvatarPreview = (avatar: HTMLImageElement, user: UserNode) => {
+    if (isWithoutProfilePicture(user)) {
+      return;
+    }
+    const rect = avatar.getBoundingClientRect();
+    const size = AVATAR_PREVIEW_SIZE + AVATAR_PREVIEW_GAP;
+    // Right of the avatar, or left of it when there is no room; kept inside the window vertically.
+    const left = rect.right + size > window.innerWidth ? rect.left - size : rect.right + AVATAR_PREVIEW_GAP;
+    const top = Math.max(AVATAR_PREVIEW_GAP, Math.min(rect.top + rect.height / 2 - AVATAR_PREVIEW_SIZE / 2, window.innerHeight - AVATAR_PREVIEW_SIZE - AVATAR_PREVIEW_GAP));
+    setAvatarPreview({ url: user.profile_pic_url, top, left });
+  };
+
   return (
     <section className="workspace-layout">
+      {avatarPreview &&
+        createPortal(
+          <img className="avatar-preview" alt="" src={avatarPreview.url} style={{ top: avatarPreview.top, left: avatarPreview.left }} />,
+          document.getElementById("main") ?? document.body,
+        )}
       <aside className="app-sidebar">
         <div className="sidebar-content">
           {state.isScanningActive && (

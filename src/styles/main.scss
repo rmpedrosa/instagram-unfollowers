@@ -1103,6 +1103,27 @@ html .iu .ws-tab {
   background: var(--surface-soft);
 }
 
+// Enlarged photo while hovering an avatar. Not shown on touch screens, where there is no hover.
+.iu .avatar-preview {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .iu .avatar-preview {
+    display: block;
+    position: fixed;
+    z-index: 2147483647;
+    width: 200px;
+    height: 200px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--surface-soft);
+    box-shadow: 0 18px 40px var(--shadow-color);
+    pointer-events: none;
+  }
+}
+
 .iu .account-main {
   display: flex;
   flex-direction: column;
